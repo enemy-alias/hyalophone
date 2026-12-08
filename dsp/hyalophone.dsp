@@ -31,9 +31,17 @@ moistRaw = excG(hslider("[1]Moisture-Slip [midi:ctrl 1]", 0.25, 0, 1, 0.001));
 grit     = excG(hslider("[2]Friction Grit-Slip", 0.5, 0, 1, 0.001)) : si.smoo;
 bowSpeed = excG(hslider("[3]Bow Speed", 0.5, 0, 1, 0.001)) : si.smoo;
 
-morphUI  = matG(hslider("[0]Material Morph [tooltip:0 Glass, 1 Mercury, 2 Spring, 3 Reed]", 0, 0, 3, 0.001)) : si.smoo;
+morphUI  = matG(hslider("[0]Material Morph [tooltip:0 Glass, 1 Mercury, 2 Spring, 3 Reed]", 0, 0, 3, 0.001)) : lag(0.06);
 thick    = matG(hslider("[1]Glass Thickness", 0.4, 0, 1, 0.001)) : si.smoo;
 stiff    = matG(hslider("[2]Membrane Stiffness", 0.5, 0, 1, 0.001)) : si.smoo;
+caseAmt  = matG(hslider("[3]Case Resonance", 0.5, 0, 1, 0.001)) : si.smoo;
+brayAmt  = matG(hslider("[4]Bray Buzz", 0.35, 0, 1, 0.001)) : si.smoo;
+chladni  = matG(hslider("[5]Chladni Modes", 0, 0, 1, 0.001)) : lag(0.05);
+chExp    = matG(hslider("[6]Chladni Exponent", 1.9, 1.4, 2.4, 0.001)) : lag(0.05);
+
+tunG(x)  = top(vgroup("[5]Tuning", x));
+temperament = tunG(nentry("[0]Temperament [style:menu{'Equal':0;'Kirnberger III':1;'Werckmeister III':2;'Meantone 1-4 comma':3}]", 1, 0, 3, 1));
+homeKey  = tunG(nentry("[1]Home Key [style:menu{'C':0;'C#':1;'D':2;'Eb':3;'E':4;'F':5;'F#':6;'G':7;'Ab':8;'A':9;'Bb':10;'B':11}]", 0, 0, 11, 1));
 
 drift    = clkG(hslider("[0]Clockwork Drift", 0.35, 0, 1, 0.001)) : si.smoo;
 dRate    = clkG(hslider("[1]Drift Rate [unit:Hz]", 0.5, 0.02, 4, 0.001)) : si.smoo;
@@ -103,14 +111,15 @@ with {
 //============================================================================
 env = gate : si.smooth(ba.tau2pole(select2(gate > 0, rel*0.3, att*0.3)));
 
-pFast = pressRaw : lag(0.012);
+pFast = pressRaw : lag(0.045);
 pSlow = pressRaw : lag(0.35);
-mFast = moistRaw : lag(0.012);
+mFast = moistRaw : lag(0.045);
 mSlow = moistRaw : lag(0.35);
 moist = mFast;
 
 // Movement detector: Pressure or Moisture gestures trigger physical artifacts.
-chg = min(1.0, 7.0*(abs(pFast - pSlow) + abs(mFast - mSlow))) : lag(0.04);
+// gesture speed, not step edges: stepped automation or 7-bit MIDI CC must not fire bursts
+chg = min(1.0, 5.0*(abs(pFast - pSlow) + abs(mFast - mSlow))) : lag(0.12);
 
 P = pFast*(0.55 + 0.45*gain)*env;
 
@@ -139,7 +148,7 @@ morph  = clip(0.0, 3.0, morphUI + 1.2*drift*lfoMorph);
 wgt(i) = cos(min(1.0, abs(morph - i))*ma.PI*0.5);
 
 // (b) audio-rate FM depth between upper partials
-fmDepth = drift*0.015*(0.6 + 0.4*lfoFM);
+fmDepth = drift*0.015*(0.6 + 0.4*lfoFM) + 0.03*grit*pFast;
 
 //============================================================================
 // PITCH-SLIP INSTABILITIES
@@ -147,9 +156,20 @@ fmDepth = drift*0.015*(0.6 + 0.4*lfoFM);
 slipRate  = 0.3 + 10.0*moist*grit + 30.0*chg*grit;
 slipTrig  = no.noises(10, 5) > (1.0 - 2.0*slipRate/ma.SR);
 slipAmp   = 0.4 + 0.6*abs(no.noises(10, 6));
-slipEnv   = (slipTrig*slipAmp : (max ~ *(ba.tau2pole(0.06)))) : lag(0.004);
+slipEnv   = (slipTrig*slipAmp : (max ~ *(ba.tau2pole(0.06)))) : lag(0.018);
 slipDepth = grit*(0.004 + 0.035*moist) + 0.02*chg*grit;
-f0 = freq*(1.0 - slipDepth*slipEnv);
+// Period temperaments, cents from equal temperament with A held at 440 Hz
+// (Kirnberger III 1779: C-G-D-A-E narrowed 1/4 syntonic comma, F#-C# by the schisma;
+//  Werckmeister III 1691: C-G-D-A and B-F# narrowed 1/4 Pythagorean comma; 1/4-comma meantone)
+tEq = par(i, 12, 0.0);
+tK3 = 10.26, 0.49, 3.42, 4.40, -3.42, 8.31, 0.49, 6.84, 2.44, 0.0, 6.35, -1.47;
+tW3 = 11.73, 1.96, 3.91, 5.87, 1.96, 9.78, 0.0, 7.82, 3.91, 0.0, 7.82, 3.91;
+tMT = 10.26, -13.69, 3.42, -20.53, -3.42, -27.37, -10.26, 6.84, -17.11, 0.0, -23.95, -6.84;
+noteNum = 69.0 + 12.0*log(max(freq, 1.0)/440.0)/log(2.0);
+pc = int(fmod(floor(noteNum + 0.5) - homeKey + 1200.0, 12.0));
+cents = (tEq : ba.selectn(12, pc)), (tK3 : ba.selectn(12, pc)), (tW3 : ba.selectn(12, pc)), (tMT : ba.selectn(12, pc)) : ba.selectn(4, int(temperament));
+fT = freq*pow(2.0, cents/1200.0);
+f0 = fT*(1.0 - slipDepth*slipEnv);
 
 //============================================================================
 // 1. NONLINEAR STICK-SLIP FRICTION EXCITER
@@ -169,7 +189,10 @@ with {
   sub   = flip*2 - 1;
   growl = grit*min(1.0, 2.5*chg + 2.5*max(0.0, pFast - 0.7));
   rosin = grit*(1.0 - moist)*0.35*no.noises(10, 7);
-  raw   = P*fr*(1.0 + 0.85*growl*sub) + P*abs(fr)*rosin;
+  // slip transients: each stick->slip release injects a broadband tick
+  tick  = abs(fr - fr') : min(1.0);
+  scrape = (0.15 + 0.85*grit)*(1.0 - 0.6*moist)*tick*3.0*no.noises(10, 9);
+  raw   = P*fr*(1.0 + 0.85*growl*sub) + P*abs(fr)*rosin + P*scrape;
   // nonlinear harmonic blooming
   drive = 1.5 + 7.0*grit*(0.25 + chg + 0.5*pFast);
 };
@@ -179,11 +202,15 @@ with {
 //============================================================================
 // --- 0: Spun Crystal Glass --------------------------------------------------
 glassB    = thick*(0.15 + 0.85*pFast)*0.0012;
-gRatio(i) = (i + 1)*sqrt(1.0 + glassB*((i + 1)*(i + 1) - 1));
-gAmp(i)   = 1.0/pow(i + 1, 0.6);
-gT60(i)   = (1.0 + 9.0*reso*reso)/(1.0 + 0.22*i);
+// modes come in split pairs (imperfect bowl): the pair beats as the bowl turns
+gH(n)     = (n + 1)*sqrt(1.0 + glassB*((n + 1)*(n + 1) - 1));
+// Chladni (1787): f ~ (m + 2n)^p; blended in from the harmonic glass, fundamental fixed
+gC(n)     = pow((n + 2)/2.0, chExp);
+gRatio(i) = (1.0 - chladni)*gH(int(i/2)) + chladni*gC(int(i/2)) + (i % 2)*(0.6 + 0.8*int(i/2))*(1.0 + 2.0*drift)/max(f0, 20.0);
+gAmp(i)   = 0.7/pow(int(i/2) + 1, 0.45);
+gT60(i)   = (1.0 + 9.0*reso*reso)/(1.0 + 0.18*int(i/2));
 glassAP   = 0.0 - thick*(0.15 + 0.6*pFast);
-glass(x)  = 0.7*modalFM(6, gRatio, gAmp, gT60, fmDepth, f0, x)
+glass(x)  = 0.7*modalFM(12, gRatio, gAmp, gT60, fmDepth, f0, x)
           + 0.45*dwg(f0, 4, glassAP, 1.5 + 6.0*reso*reso, 0.12, x);
 
 // --- 1: Liquid Mercury Membrane --------------------------------------------
@@ -263,29 +290,52 @@ with {
   sw = drift*pow(0.5 - 0.5*cos(2.0*ma.PI*ph), 2.0)*(0.7 + 0.3*lfoSwell);
 };
 
-mixer(o0, o1, o2, o3, gs) = mix, outL, outR
+// Wooden case: fixed low-Q soundbox modes driven by the contact force. They do
+// not follow the played pitch, so every note carries the same object colour.
+caseF(i) = ba.take(i + 1, (190, 320, 480, 730, 1060, 1540, 2290, 3420));
+caseQ(i) = ba.take(i + 1, (5, 6, 7, 8, 9, 10, 11, 12));
+caseBody = _ <: par(i, 8, fi.resonbp(caseF(i)*(0.85 + 0.3*thick), caseQ(i), 1.0)) :> _;
+
+// Bray pins (Renaissance harp buzzers): one-sided contact at the vibration peaks
+// produces a rattling, high-passed buzz.
+bray(y) = (y - clip(0.0 - gap, gap, y)) : fi.highpass(2, 1200.0) : *(10.0*brayAmt)
+with { gap = (y : an.amp_follower_ar(0.002, 0.08))*(1.0 - 0.75*brayAmt) + 1.0e-6; };
+
+mixer(o0, o1, o2, o3, fc, gs) = mix, outL, outR
 with {
+  caseOut = fc : caseBody : *(0.25*caseAmt*caseAmt);
   // subharmonic growl resonances (f0/2 and 3f0/2) excited by the period-doubled force
   growl = (gs : cmode(f0*0.5, 0.3, 50.0))*0.03 + (gs : cmode(f0*1.5, 0.25, 50.0))*0.015;
+  // `mix` feeds the friction loop; case and bray radiate only (kept out of the
+  // loop, where they drive the spring into broadband chaos)
   mix  = wgt(0)*o0 + wgt(1)*o1 + wgt(2)*o2 + wgt(3)*o3 + growl;
-  s5   = swell(1.5, 1.0, mix);
+  rad  = mix + bray(mix) + caseOut;
+  // corps sonore: the body's own octave, twelfth and seventeenth
+  s5   = swell(3.0, 1.0, mix);
   s8   = swell(2.0, 0.6667, mix);
-  s7   = swell(1.7818, 0.75, mix);
+  s7   = swell(5.0, 0.75, mix);
   pan  = 0.5 + 0.3*(vh1*2.0 - 1.0);
-  dry  = mix + 0.8*s8;
+  dry  = rad + 0.8*s8;
   outL = dry*sqrt(1.0 - pan) + 0.9*s5 + 0.3*s7;
   outR = dry*sqrt(pan) + 0.9*s7 + 0.3*s5;
 };
 
 // Exciter <-> resonator cross-feedback (DC blocker + tanh in the loop)
-fbAmt  = 0.5 + 1.4*reso;
+fbAmt  = 1.5 + 2.0*reso;
 fbPath = fi.dcblocker : *(fbAmt) : ma.tanh;
 
-voice = ((exciter : (bodyNet, _) : mixer) ~ fbPath) : (!, _, _)
+voice = ((exciter : ((_ <: (bodyNet, _)), _) : mixer) ~ fbPath) : (!, _, _)
       : par(i, 2, *(outLvl*1.4) : ma.tanh : *(0.3));
 
 // One shared Zita reverb on the summed voices. The poly engine runs `effect`
 // once; `process = voice : dm.zita_light;` would run 6 reverbs (one per voice)
 // and push 6 voices past real time in the browser.
 process = voice;
-effect  = dm.zita_light;
+
+// Tartini's third sound (heard 1714, published 1754) made physical: a gentle
+// square-law nonlinearity in the shared case turns every pair of sounding
+// voices into their difference tone. Runs once, on the summed voices.
+thirdAmt = hslider("Third Sound", 0.3, 0, 1, 0.001) : si.smoo;
+terzo(l, r) = l + t, r + t
+with { m = 0.5*(l + r); t = m*m : fi.dcblocker : fi.lowpass(2, 1400.0) : *(6.0*thirdAmt); };
+effect  = terzo : dm.zita_light;

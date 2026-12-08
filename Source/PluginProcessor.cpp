@@ -17,7 +17,14 @@ const std::vector<ParamDef>& HyaloProcessor::paramDefs()
         { "resonance",  "Resonance-Feedback", "Resonance / Feedback", 0.0f,  0.98f, 0.6f,  -1.0f,  "",   false },
         { "attack",     "Attack",             "Attack",               0.001f,4.0f,  0.08f,  0.3f,  "s",  false },
         { "release",    "Release",            "Release",              0.01f, 8.0f,  1.2f,   1.0f,  "s",  false },
+        { "case",       "Case Resonance",     "Case",                 0.0f,  1.0f,  0.5f,  -1.0f,  "",   false },
+        { "bray",       "Bray Buzz",          "Bray",                 0.0f,  1.0f,  0.35f, -1.0f,  "",   false },
+        { "chladni",    "Chladni Modes",      "Chladni",              0.0f,  1.0f,  0.0f,  -1.0f,  "",   false },
+        { "chexp",      "Chladni Exponent",   "Chladni Exponent",     1.4f,  2.4f,  1.9f,  -1.0f,  "",   false },
+        { "temper",     "Temperament",        "Temperament",          0.0f,  3.0f,  1.0f,  -1.0f,  "",   false },
+        { "homekey",    "Home Key",           "Home Key",             0.0f, 11.0f,  0.0f,  -1.0f,  "",   false },
         { "level",      "Level",              "Level",                0.0f,  1.0f,  0.7f,  -1.0f,  "",   false },
+        { "third",      "Third Sound",        "Third Sound",          0.0f,  1.0f,  0.3f,  -1.0f,  "",   true  },
         { "revmix",     "Reverb Mix",         "Reverb Mix",           0.0f,  1.0f,  0.3f,  -1.0f,  "",   true  },
         { "revdecay",   "Reverb Decay",       "Reverb Decay",         0.5f, 12.0f,  3.5f,   3.0f,  "s",  true  },
     };
@@ -26,7 +33,7 @@ const std::vector<ParamDef>& HyaloProcessor::paramDefs()
 
 static juce::String materialName (float v)
 {
-    static const char* names[] = { "Glass", "Mercury", "Spring", "Reed" };
+    static const char* names[] = { "Glass", "Mercury", "Spring", "Free reed" };
     const int i = juce::jlimit (0, 3, (int) std::round (v));
     return juce::String (names[i]) + " " + juce::String (v, 2);
 }
@@ -37,13 +44,27 @@ juce::AudioProcessorValueTreeState::ParameterLayout HyaloProcessor::createLayout
 
     for (const auto& d : paramDefs())
     {
-        juce::NormalisableRange<float> range (d.min, d.max, 0.0f);
+        const juce::String pid (d.id);
+        const bool stepped = pid == "temper" || pid == "homekey";
+        juce::NormalisableRange<float> range (d.min, d.max, stepped ? 1.0f : 0.0f);
         if (d.skewCentre > 0.0f)
             range.setSkewForCentre (d.skewCentre);
 
         auto attrs = juce::AudioParameterFloatAttributes().withLabel (d.unit);
 
-        if (juce::String (d.id) == "morph")
+        if (pid == "temper")
+            attrs = attrs.withStringFromValueFunction ([] (float v, int)
+            {
+                static const char* t[] = { "Equal", "Kirnberger III", "Werckmeister III", "Meantone 1/4 comma" };
+                return juce::String (t[juce::jlimit (0, 3, (int) std::round (v))]);
+            });
+        else if (pid == "homekey")
+            attrs = attrs.withStringFromValueFunction ([] (float v, int)
+            {
+                static const char* k[] = { "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" };
+                return juce::String (k[juce::jlimit (0, 11, (int) std::round (v))]);
+            });
+        else if (pid == "morph")
             attrs = attrs.withStringFromValueFunction ([] (float v, int) { return materialName (v); });
         else
             attrs = attrs.withStringFromValueFunction ([] (float v, int) { return juce::String (v, v < 10.0f ? 2 : 1); });

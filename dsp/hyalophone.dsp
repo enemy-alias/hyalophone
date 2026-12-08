@@ -38,12 +38,14 @@ caseAmt  = matG(hslider("[3]Case Resonance", 0.5, 0, 1, 0.001)) : si.smoo;
 brayAmt  = matG(hslider("[4]Bray Buzz", 0.35, 0, 1, 0.001)) : si.smoo;
 chladni  = matG(hslider("[5]Chladni Modes", 0, 0, 1, 0.001)) : lag(0.05);
 chExp    = matG(hslider("[6]Chladni Exponent", 1.9, 1.4, 2.4, 0.001)) : lag(0.05);
+vowelBias = matG(hslider("[7]Vowel", 0, -1, 1, 0.001)) : lag(0.03);
 
 tunG(x)  = top(vgroup("[5]Tuning", x));
 temperament = tunG(nentry("[0]Temperament [style:menu{'Equal':0;'Kirnberger III':1;'Werckmeister III':2;'Meantone 1-4 comma':3}]", 1, 0, 3, 1));
 homeKey  = tunG(nentry("[1]Home Key [style:menu{'C':0;'C#':1;'D':2;'Eb':3;'E':4;'F':5;'F#':6;'G':7;'Ab':8;'A':9;'Bb':10;'B':11}]", 0, 0, 11, 1));
 
 drift    = clkG(hslider("[0]Clockwork Drift", 0.35, 0, 1, 0.001)) : si.smoo;
+swellR   = clkG(hslider("[2]Swell Ratio", 5, 2, 9, 0.001)) : lag(0.08) : max(2.0);
 dRate    = clkG(hslider("[1]Drift Rate [unit:Hz]", 0.5, 0.02, 4, 0.001)) : si.smoo;
 
 reso     = resG(hslider("[0]Resonance-Feedback", 0.6, 0, 0.98, 0.001)) : si.smoo;
@@ -230,7 +232,7 @@ springA   = 0.0 - (0.82 + 0.08*drift*lfoShim);
 spring(x) = 2.6*dwg(f0*(1.0 + 0.0015*drift*lfoShim), 8, springA, 2.0 + 10.0*reso*reso, 0.06, x);
 
 // --- 3: Panharmonicon Reed -------------------------------------------------
-vowel = clip(0.0, 2.0, 1.0 + 0.9*drift*lfoVowel + 0.8*(pFast - 0.5));
+vowel = clip(0.0, 2.0, 1.0 + vowelBias + 0.9*drift*lfoVowel + 0.8*(pFast - 0.5));
 vInterp(x0, x1, x2) = select2(vowel < 1.0, x1 + (x2 - x1)*(vowel - 1.0), x0 + (x1 - x0)*vowel);
 // formant tables: "o" -> "a" -> "i"
 frO(i) = ba.take(i + 1, (450, 800, 2830, 3500, 4950));
@@ -313,7 +315,7 @@ with {
   // corps sonore: the body's own octave, twelfth and seventeenth
   s5   = swell(3.0, 1.0, mix);
   s8   = swell(2.0, 0.6667, mix);
-  s7   = swell(5.0, 0.75, mix);
+  s7   = swell(swellR, 0.75, mix);
   pan  = 0.5 + 0.3*(vh1*2.0 - 1.0);
   dry  = rad + 0.8*s8;
   outL = dry*sqrt(1.0 - pan) + 0.9*s5 + 0.3*s7;

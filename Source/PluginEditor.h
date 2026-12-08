@@ -59,6 +59,22 @@ namespace hy
         int labelWidth = 64, valueWidth = 40;
     };
 
+    // Text field that only holds the keyboard while you are typing in it, so the host keeps musical typing
+    class ArkField : public juce::TextEditor
+    {
+    public:
+        ArkField();
+        void mouseDown (const juce::MouseEvent&) override;
+        void focusLost (FocusChangeType) override;
+        void release();
+        std::function<void()> onCommit;
+    };
+
+    // gesture helpers for parameters driven by drawings
+    void beginP (juce::AudioProcessorValueTreeState&, const char* id);
+    void setP (juce::AudioProcessorValueTreeState&, const char* id, float value);
+    void endP (juce::AudioProcessorValueTreeState&, const char* id);
+
     //==========================================================================
     class Segmented : public juce::Component
     {
@@ -81,9 +97,14 @@ class GlassView : public juce::Component
 public:
     explicit GlassView (HyaloProcessor& p) : proc (p) {}
     void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
     float time = 0.0f;
 private:
     HyaloProcessor& proc;
+    int heldNote = -1;
+    float pressAtDown = 0.0f;
 };
 
 //==============================================================================
@@ -93,6 +114,9 @@ public:
     explicit BodyPanel (HyaloProcessor&);
     void paint (juce::Graphics&) override;
     void resized() override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
 private:
     HyaloProcessor& proc;
     hy::Row material;
@@ -100,26 +124,37 @@ private:
     std::vector<juce::Point<float>> sand;
     std::vector<float> sandSize;
     juce::Rectangle<float> tileArea, chladniArea;
+    int dragging = 0;   // 1 tiles, 2 chladni
 };
 
 //==============================================================================
 class Module : public juce::Component
 {
 public:
-    Module (const juce::String& title, bool on);
+    Module (juce::AudioProcessorValueTreeState&, const juce::String& title, const char* powerParam);
     void paint (juce::Graphics&) override;
     void resized() override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
 
     hy::Row& addRow (std::unique_ptr<hy::Row>);
     std::function<void (juce::Graphics&, juce::Rectangle<float>)> drawGlyph;
+    // glyph gestures in glyph coordinates; phase 0 down, 1 drag, 2 up
+    std::function<void (juce::Point<float>, int phase)> onGlyph;
+    std::function<void()> onAction;      // the text button in the title bar
+    juce::String actionText;
     std::unique_ptr<hy::Segmented> segmented;
-    std::unique_ptr<juce::TextEditor> field;
-    bool on;
+    std::unique_ptr<hy::ArkField> field;
+    bool isOn() const;
 
 private:
+    juce::AudioProcessorValueTreeState& apvts;
     juce::String title;
+    const char* powerParam;
     std::vector<std::unique_ptr<hy::Row>> rows;
-    juce::Rectangle<float> glyphArea;
+    juce::Rectangle<float> glyphArea, powerArea, actionArea;
+    bool glyphDrag = false;
 };
 
 //==============================================================================
@@ -159,6 +194,7 @@ private:
     BodyPanel body;
     Module rail, spindle, barrels, ark, casing;
     float time = 0.0f;
+    bool lastStrict = true;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (HyaloEditor)
 };

@@ -47,6 +47,7 @@ juce_add_plugin(HYALOPHONE
   PRODUCT_NAME "HYALOPHONE")
 
 target_sources(HYALOPHONE PRIVATE
+  Source/Mechanisms.cpp
   Source/PluginProcessor.cpp
   Source/PluginEditor.cpp
   Source/VoiceDSP.cpp

@@ -21,6 +21,18 @@ const std::vector<ParamDef>& HyaloProcessor::paramDefs()
         { "bray",       "Bray Buzz",          "Bray",                 0.0f,  1.0f,  0.35f, -1.0f,  "",   false },
         { "chladni",    "Chladni Modes",      "Chladni",              0.0f,  1.0f,  0.0f,  -1.0f,  "",   false },
         { "chexp",      "Chladni Exponent",   "Chladni Exponent",     1.4f,  2.4f,  1.9f,  -1.0f,  "",   false },
+        { "vowel",      "Vowel",              "Vowel",               -1.0f,  1.0f,  0.0f,  -1.0f,  "",   false },
+        { "swell",      "Swell Ratio",        "Swell Ratio",          2.0f,  9.0f,  5.0f,  -1.0f,  "",   false },
+        { "barrels",    "",                   "Barrels",              0.0f,  1.0f,  0.0f,  -1.0f,  "",   false },
+        { "seqmode",    "",                   "Barrels or Dice",      0.0f,  1.0f,  0.0f,  -1.0f,  "",   false },
+        { "chance",     "",                   "Chance",               0.0f,  1.0f,  0.3f,  -1.0f,  "",   false },
+        { "every",      "",                   "Every",                1.0f,  8.0f,  2.0f,  -1.0f,  "bars", false },
+        { "gradus",     "",                   "Gradus",               2.0f, 12.0f,  6.0f,  -1.0f,  "",   false },
+        { "bdepth",     "",                   "Barrel Depth",         0.0f,  1.0f,  0.6f,  -1.0f,  "",   false },
+        { "arkon",      "",                   "Ark",                  0.0f,  1.0f,  0.0f,  -1.0f,  "",   false },
+        { "strict",     "",                   "Strict Latin",         0.0f,  1.0f,  1.0f,  -1.0f,  "",   false },
+        { "syllable",   "",                   "Syllable",             0.0f,  2.0f,  1.0f,  -1.0f,  "",   false },
+        { "arkdepth",   "",                   "Ark Depth",            0.0f,  1.0f,  0.6f,  -1.0f,  "",   false },
         { "temper",     "Temperament",        "Temperament",          0.0f,  3.0f,  1.0f,  -1.0f,  "",   false },
         { "homekey",    "Home Key",           "Home Key",             0.0f, 11.0f,  0.0f,  -1.0f,  "",   false },
         { "level",      "Level",              "Level",                0.0f,  1.0f,  0.7f,  -1.0f,  "",   false },
@@ -45,7 +57,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout HyaloProcessor::createLayout
     for (const auto& d : paramDefs())
     {
         const juce::String pid (d.id);
-        const bool stepped = pid == "temper" || pid == "homekey";
+        const bool stepped = pid == "temper" || pid == "homekey" || pid == "barrels" || pid == "seqmode" || pid == "every"
+                          || pid == "gradus" || pid == "arkon" || pid == "strict" || pid == "syllable";
         juce::NormalisableRange<float> range (d.min, d.max, stepped ? 1.0f : 0.0f);
         if (d.skewCentre > 0.0f)
             range.setSkewForCentre (d.skewCentre);
@@ -92,10 +105,19 @@ HyaloProcessor::HyaloProcessor()
         jassert (v.freq != nullptr && v.gain != nullptr && v.gate != nullptr);
 
         for (const auto& d : paramDefs())
-            if (! d.fx)
+            if (! d.fx && *d.faustLabel != 0)
                 if (auto* z = v.ui.get (d.faustLabel))
-                    v.links.push_back ({ z, apvts.getRawParameterValue (d.id) });
+                {
+                    static const char* modIds[numMods] = { "pressure", "moisture", "grit", "bowspeed", "morph", "chladni", "resonance", "bray", "vowel", "swell" };
+                    int mod = -1;
+                    for (int m = 0; m < numMods; ++m) if (juce::String (d.id) == modIds[m]) mod = m;
+                    v.links.push_back ({ z, apvts.getRawParameterValue (d.id), mod, d.min, d.max });
+                }
     }
+
+    const auto dp = mech::defaultPins();
+    for (size_t i = 0; i < pins.size(); ++i) pins[i].store (dp[i]);
+    setArkText (getArkText());
 
     setCurrentProgram (0);
 
@@ -238,6 +260,9 @@ void HyaloProcessor::renderVoices (juce::AudioBuffer<float>& buffer, int start, 
         const int n = juce::jmin (chunk, end - pos);
         FAUSTFLOAT* outs[2] = { voiceL.data(), voiceR.data() };
 
+        advanceMechanisms (n);
+        applyLinks();
+
         for (auto& v : voices)
         {
             if (! v.active)
@@ -289,9 +314,16 @@ void HyaloProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
 
     keyboardState.processNextMidiBuffer (midi, 0, numSamples, true);
 
-    for (auto& v : voices)
-        for (auto& l : v.links)
-            *l.zone = l.value->load();
+    hostPlaying = false;
+    if (auto* ph = getPlayHead())
+        if (auto pos = ph->getPosition())
+        {
+            if (auto b = pos->getBpm()) hostBpm = juce::jlimit (20.0, 400.0, *b);
+            if (auto ts = pos->getTimeSignature()) { tsNum = juce::jmax (1, ts->numerator); tsDen = juce::jmax (1, ts->denominator); }
+            if (pos->getIsPlaying())
+                if (auto p = pos->getPpqPosition()) { ppq = *p; hostPlaying = true; }
+        }
+
     for (auto& l : fxLinks)
         *l.zone = l.value->load();
 
@@ -357,6 +389,10 @@ namespace
             { "Bell organ",         { { "temper", 3.0f }, { "chladni", 1.0f }, { "chexp", 2.4f }, { "morph", 2.7f }, { "pressure", 0.7f }, { "resonance", 0.75f }, { "drift", 0.3f } } },
             { "Struck glass",       { { "chladni", 0.6f }, { "morph", 0.5f }, { "attack", 0.001f }, { "release", 0.25f }, { "bowspeed", 1.0f }, { "pressure", 0.9f }, { "grit", 0.8f }, { "resonance", 0.85f } } },
             { "Third sound",        { { "third", 1.0f }, { "grit", 0.1f }, { "drift", 0.0f }, { "resonance", 0.5f } } },
+            { "Componium",          { { "barrels", 1.0f }, { "chance", 0.4f }, { "every", 2.0f }, { "bdepth", 0.7f }, { "drift", 0.3f }, { "resonance", 0.7f } } },
+            { "Dice game",          { { "barrels", 1.0f }, { "seqmode", 1.0f }, { "every", 1.0f }, { "bdepth", 0.8f }, { "gradus", 8.0f }, { "chladni", 0.3f } } },
+            { "Ave maris stella",   { { "arkon", 1.0f }, { "morph", 3.0f }, { "arkdepth", 0.8f }, { "syllable", 1.0f }, { "drift", 0.2f }, { "pressure", 0.6f } } },
+            { "Barrels and Ark",    { { "barrels", 1.0f }, { "arkon", 1.0f }, { "every", 4.0f }, { "bdepth", 0.5f }, { "arkdepth", 0.5f }, { "morph", 0.4f }, { "resonance", 0.75f } } },
         };
         return list;
     }
@@ -368,7 +404,9 @@ namespace
             { "thickness", 0.4f }, { "stiffness", 0.5f }, { "drift", 0.25f }, { "driftrate", 0.5f }, { "resonance", 0.6f },
             { "attack", 0.03f }, { "release", 1.2f }, { "level", 0.8f }, { "case", 0.5f }, { "bray", 0.35f },
             { "chladni", 0.0f }, { "chexp", 1.9f }, { "temper", 1.0f }, { "homekey", 0.0f }, { "third", 0.3f },
-            { "revmix", 0.3f }, { "revdecay", 3.5f } };
+            { "revmix", 0.3f }, { "revdecay", 3.5f }, { "vowel", 0.0f }, { "swell", 5.0f }, { "barrels", 0.0f }, { "seqmode", 0.0f },
+            { "chance", 0.3f }, { "every", 2.0f }, { "gradus", 6.0f }, { "bdepth", 0.6f }, { "arkon", 0.0f }, { "strict", 1.0f },
+            { "syllable", 1.0f }, { "arkdepth", 0.6f } };
         return base;
     }
 }
@@ -410,6 +448,157 @@ void HyaloProcessor::copyAtoB()
 }
 
 //==============================================================================
+// Mechanisms: barrels, dice, ark
+mech::Pins HyaloProcessor::getPins() const
+{
+    mech::Pins p {};
+    for (size_t i = 0; i < p.size(); ++i) p[i] = pins[i].load();
+    return p;
+}
+
+static juce::String pinsToString (const mech::Pins& p)
+{
+    juce::String s;
+    for (auto b : p) s += juce::String::toHexString ((int) b).paddedLeft ('0', 2);
+    return s;
+}
+
+void HyaloProcessor::togglePin (int state, int row)
+{
+    if (! juce::isPositiveAndBelow (state, 16) || ! juce::isPositiveAndBelow (row, (int) mech::numRows)) return;
+    pins[(size_t) state].store ((uint8_t) (pins[(size_t) state].load() ^ (1u << row)));
+    apvts.state.setProperty ("pins", pinsToString (getPins()), nullptr);
+}
+
+void HyaloProcessor::repinInterior()
+{
+    auto p = getPins();
+    juce::Random r;
+    mech::repin (p, r);
+    for (size_t i = 0; i < p.size(); ++i) pins[i].store (p[i]);
+    apvts.state.setProperty ("pins", pinsToString (p), nullptr);
+}
+
+void HyaloProcessor::setArkText (const juce::String& t)
+{
+    apvts.state.setProperty ("arktext", t, nullptr);
+    auto syl = mech::scan (t, param ("strict") > 0.5f);
+    {
+        const juce::SpinLock::ScopedLockType lock (arkLock);
+        arkSyl = std::move (syl);
+    }
+    arkVersion.fetch_add (1);
+}
+
+void HyaloProcessor::loadMechanismState()
+{
+    const auto hex = apvts.state.getProperty ("pins").toString();
+    if (hex.length() == 32)
+        for (int i = 0; i < 16; ++i)
+            pins[(size_t) i].store ((uint8_t) hex.substring (i * 2, i * 2 + 2).getHexValue32());
+    setArkText (getArkText());
+}
+
+void HyaloProcessor::stepBarrels (long step)
+{
+    const bool dice = param ("seqmode") > 0.5f;
+    const bool cadence = (step % 8) == 7;   // fixed cadence slot, as in the dice games
+    if (dice)
+    {
+        const int sum = 2 + rng.nextInt (6) + rng.nextInt (6);
+        uiDice.store (sum);
+        curState = cadence ? 15 : mech::diceState (sum);
+    }
+    else
+    {
+        const int b = (int) (step % 2);   // the two barrels alternate, as on Winkel's Componium
+        if (cadence) varIdx[b] = 7;
+        else if (rng.nextFloat() < param ("chance")) varIdx[b] = rng.nextInt (7);   // the roulette shifts the idle barrel
+        else varIdx[b] = (varIdx[b] + 1) % 7;
+        curState = b * 8 + varIdx[b];
+    }
+    uiState.store (curState);
+}
+
+void HyaloProcessor::advanceMechanisms (int n)
+{
+    const double dppq = (double) n / sr * hostBpm / 60.0;
+    if (! hostPlaying) ppq += dppq;
+    const double barLen = (double) tsNum * 4.0 / (double) tsDen;
+    const long bar = (long) std::floor (ppq / barLen);
+    uiBarPhase.store ((float) (ppq / barLen - (double) bar));
+
+    for (auto& t : modTarget) t = 0.0f;
+
+    if (param ("barrels") > 0.5f)
+    {
+        const int every = juce::jmax (1, juce::roundToInt (param ("every")));
+        const long step = bar >= 0 ? bar / every : 0;
+        if (step != lastStep) { lastStep = step; stepBarrels (step); }
+
+        const float depth = param ("bdepth");
+        const uint8_t mask = pins[(size_t) curState].load();
+        for (int r = 0; r < mech::numRows; ++r)
+            if (mask & (1u << r)) modTarget[(size_t) r] = depth * mech::rowLift (r);
+
+        const auto partials = mech::swellPartials (juce::roundToInt (param ("gradus")));
+        const int ratio = partials[(size_t) curState % partials.size()];
+        uiSwell.store (ratio);
+        modTarget[mSwell] = (float) ratio - param ("swell");
+    }
+    else
+        lastStep = -1;
+
+    // per-chunk glide towards the barrel state
+    const float k = 1.0f - std::exp (-(float) n / (float) (sr * 0.12));
+    for (int m = 0; m < numMods; ++m) modNow[(size_t) m] += (modTarget[(size_t) m] - modNow[(size_t) m]) * k;
+
+    // the ark adds the syllable rhythm on top, without the glide
+    uiSyllable.store (-1);
+    if (param ("arkon") > 0.5f)
+    {
+        if (arkVersionAudio != arkVersion.load())
+        {
+            const juce::SpinLock::ScopedTryLockType lock (arkLock);
+            if (lock.isLocked()) { arkSylAudio = arkSyl; arkVersionAudio = arkVersion.load(); }
+        }
+        if (! arkSylAudio.empty())
+        {
+            static const double units[3] = { 1.0, 0.5, 0.25 };
+            const double u = units[juce::jlimit (0, 2, juce::roundToInt (param ("syllable")))];
+            double total = 0.0;
+            for (auto& sy : arkSylAudio) total += sy.longQ ? 2.0 * u : u;
+            double t = std::fmod (juce::jmax (0.0, ppq), total), acc = 0.0;
+            for (size_t i = 0; i < arkSylAudio.size(); ++i)
+            {
+                const double d = arkSylAudio[i].longQ ? 2.0 * u : u;
+                if (t < acc + d)
+                {
+                    const float ph = (float) ((t - acc) / d), depth = param ("arkdepth");
+                    const float press = arkSylAudio[i].longQ ? 0.22f * (1.0f - 0.25f * ph) : 0.18f * std::exp (-5.0f * ph) - 0.08f;
+                    modNow[mech::rPressure] += depth * (press + (ph < 0.08f ? 0.1f : 0.0f));
+                    modNow[mVowel] = depth * arkSylAudio[i].vowel;
+                    uiSyllable.store ((int) i);
+                    break;
+                }
+                acc += d;
+            }
+        }
+    }
+}
+
+void HyaloProcessor::applyLinks()
+{
+    for (auto& v : voices)
+        for (auto& l : v.links)
+        {
+            float x = l.value->load();
+            if (l.mod >= 0) x = juce::jlimit (l.lo, l.hi, x + modNow[(size_t) l.mod]);
+            *l.zone = x;
+        }
+}
+
+//==============================================================================
 juce::AudioProcessorEditor* HyaloProcessor::createEditor()
 {
     return new HyaloEditor (*this);
@@ -425,7 +614,10 @@ void HyaloProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
     if (auto xml = getXmlFromBinary (data, sizeInBytes))
         if (xml->hasTagName (apvts.state.getType()))
+        {
             apvts.replaceState (juce::ValueTree::fromXml (*xml));
+            loadMechanismState();
+        }
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()

@@ -6,6 +6,7 @@
 #include <atomic>
 #include <memory>
 #include "FaustBase.h"
+#include "Mechanisms.h"
 
 struct ParamDef
 {
@@ -67,8 +68,40 @@ public:
 
     float param (const char* id) const { return apvts.getRawParameterValue (id)->load(); }
 
+    // mechanisms, shared with the editor
+    mech::Pins getPins() const;
+    void togglePin (int state, int row);
+    void repinInterior();
+    void setArkText (const juce::String&);
+    juce::String getArkText() const { return apvts.state.getProperty ("arktext", "Ave maris stella, Dei mater alma").toString(); }
+
+    std::atomic<int> uiState { 0 }, uiDice { 7 }, uiSyllable { -1 }, uiSwell { 5 };
+    std::atomic<float> uiBarPhase { 0.0f };
+
 private:
-    struct Link { FAUSTFLOAT* zone; std::atomic<float>* value; };
+    struct Link { FAUSTFLOAT* zone; std::atomic<float>* value; int mod = -1; float lo = 0.0f, hi = 1.0f; };
+
+    // modulation targets: the eight barrel rows, then vowel and swell ratio
+    enum { mVowel = mech::numRows, mSwell, numMods };
+    std::array<float, numMods> modNow {}, modTarget {};
+    void advanceMechanisms (int numSamples);
+    void stepBarrels (long step);
+    void applyLinks();
+    void loadMechanismState();
+
+    std::array<std::atomic<uint8_t>, 16> pins;
+    juce::SpinLock arkLock;
+    std::vector<mech::Syllable> arkSyl;       // guarded by arkLock
+    std::vector<mech::Syllable> arkSylAudio;  // audio thread copy
+    std::atomic<int> arkVersion { 0 };
+    int arkVersionAudio = -1;
+    double ppq = 0.0, hostBpm = 120.0;
+    int tsNum = 4, tsDen = 4;
+    bool hostPlaying = false;
+    long lastStep = -1;
+    int varIdx[2] = { 0, 0 };
+    int curState = 0;
+    juce::Random rng;
 
     struct Voice
     {

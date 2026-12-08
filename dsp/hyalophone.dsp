@@ -1,0 +1,291 @@
+declare name "HYALOPHONE";
+declare version "1.0";
+declare description "6-voice stick-slip friction / air-reed physical model: crystal glass, mercury membrane, metal spring, panharmonicon reed";
+declare options "[midi:on][nvoices:6]";
+
+import("stdfaust.lib");
+
+//============================================================================
+// POLYPHONIC VOICE PARAMETERS (driven by the poly engine / MIDI keyboard)
+//============================================================================
+freq = hslider("freq", 440, 20, 20000, 0.01);
+gain = hslider("gain", 0.5, 0, 1, 0.01);
+gate = button("gate");
+
+//============================================================================
+// UI
+//============================================================================
+top(x)  = hgroup("HYALOPHONE", x);
+excG(x) = top(vgroup("[0]Friction Exciter", x));
+matG(x) = top(vgroup("[1]Material Matrix", x));
+clkG(x) = top(vgroup("[2]Componium Engine", x));
+resG(x) = top(vgroup("[3]Resonance", x));
+envG(x) = top(vgroup("[4]Envelope", x));
+
+// Pressure: dedicated slider, also on CC2 (breath controller).
+// Faust Web IDE MIDI handling parses ctrl/key/keyon/keyoff/pitchwheel only,
+// so channel aftertouch cannot be bound here; route aftertouch -> CC2 in your
+// MIDI host if your keyboard only sends pressure.
+pressRaw = excG(hslider("[0]Pressure [midi:ctrl 2]", 0.65, 0, 1, 0.001));
+moistRaw = excG(hslider("[1]Moisture-Slip [midi:ctrl 1]", 0.25, 0, 1, 0.001));
+grit     = excG(hslider("[2]Friction Grit-Slip", 0.5, 0, 1, 0.001)) : si.smoo;
+bowSpeed = excG(hslider("[3]Bow Speed", 0.5, 0, 1, 0.001)) : si.smoo;
+
+morphUI  = matG(hslider("[0]Material Morph [tooltip:0 Glass, 1 Mercury, 2 Spring, 3 Reed]", 0, 0, 3, 0.001)) : si.smoo;
+thick    = matG(hslider("[1]Glass Thickness", 0.4, 0, 1, 0.001)) : si.smoo;
+stiff    = matG(hslider("[2]Membrane Stiffness", 0.5, 0, 1, 0.001)) : si.smoo;
+
+drift    = clkG(hslider("[0]Clockwork Drift", 0.35, 0, 1, 0.001)) : si.smoo;
+dRate    = clkG(hslider("[1]Drift Rate [unit:Hz]", 0.5, 0.02, 4, 0.001)) : si.smoo;
+
+reso     = resG(hslider("[0]Resonance-Feedback", 0.6, 0, 0.98, 0.001)) : si.smoo;
+
+att      = envG(hslider("[0]Attack [unit:s]", 0.08, 0.001, 4, 0.001));
+rel      = envG(hslider("[1]Release [unit:s]", 1.2, 0.01, 8, 0.001));
+outLvl   = envG(hslider("[2]Level", 0.7, 0, 1, 0.001)) : si.smoo;
+
+//============================================================================
+// UTILITIES
+//============================================================================
+clip(lo, hi, x) = max(lo, min(hi, x));
+lag(t) = si.smooth(ba.tau2pole(t));
+// Waveguide loops use a 2 Hz DC blocker: the 35 Hz pole of fi.dcblocker adds
+// up to 5 samples of frequency-dependent phase at 220 Hz and detunes the
+// upper partials of a delay-line loop. All other loops use fi.dcblocker.
+wgDC = fi.dcblockerat(2.0);
+wgP  = (1.0 - ma.PI*2.0/ma.SR)/(1.0 + ma.PI*2.0/ma.SR);   // pole of wgDC
+
+// Phase delay (samples) of H(z) = (b0 + b1 z^-1) / (1 + a1 z^-1) at w rad/sample.
+// Used to keep every waveguide fundamental exactly in tune.
+pd1(b0, b1, a1, w) = (atan2(b1*sin(w), b0 + b1*cos(w)) - atan2(a1*sin(w), 1.0 + a1*cos(w)))/w;
+
+// Phase-stable complex one-pole modal resonator (safe under audio-rate FM).
+// Peak gain at resonance ~ g/2 for a real sinusoid, in phase (velocity-like).
+cmode(f, t60, g, x) = (loop ~ (_, _)) : (_, !)
+with {
+  fc = clip(1.0, 0.45*ma.SR, f);
+  w  = 2.0*ma.PI*fc/ma.SR;
+  r  = pow(0.001, 1.0/(max(t60, 0.005)*ma.SR));
+  c  = r*cos(w);
+  s  = r*sin(w);
+  loop(re, im) = c*re - s*im + x*(1.0 - r)*g, s*re + c*im;
+};
+
+// Modal bank with cross-FM between upper partials. The FM feedback loop
+// carries a DC blocker and tanh soft clipper.
+modalFM(N, ratio, amp, t60, fmd, fr, x) = (bank ~ fmPath) : (!, _)
+with {
+  mode(i, fm) = cmode(fr*ratio(i)*(1.0 + fmd*fm*(i >= 2)*(1 - 2*(i % 2))), t60(i), 50.0*amp(i), x)
+              * (fr*ratio(i) < 0.45*ma.SR);
+  bank(fm) = par(i, N, mode(i, fm)) <: (par(i, N, *(i >= 2)) :> _), (si.bus(N) :> *(0.12));
+  fmPath = fi.dcblocker : *(2.5) : ma.tanh;
+};
+
+// Dispersive digital waveguide: N first-order all-passes (coef a < 0 bends
+// upper partials sharp), loss low-pass, DC blocker and tanh inside the loop.
+// Delay length is compensated so the fundamental stays exactly at fr.
+dwg(fr, N, a, t60, damp, x) = ((+(x*(1.0 - g)*25.0) : core) ~ fbk) : *(0.12)
+with {
+  f    = clip(20.0, 0.45*ma.SR, fr);
+  L    = ma.SR/f;
+  w    = 2.0*ma.PI*f/ma.SR;
+  dmax = 0.5*L/N;
+  aa   = max(a, min(0.0, (1.0 - dmax)/(1.0 + dmax)));
+  comp = 1.0 + N*pd1(aa, 1.0, aa, w) + pd1(1.0 - damp, 0.0, 0.0 - damp, w) + pd1(1.0, -1.0, 0.0 - wgP, w);
+  dl   = clip(1.5, 8180.0, L - comp);
+  g    = pow(0.001, 1.0/(max(t60, 0.01)*f));
+  core = de.fdelay(8192, dl) : seq(i, N, fi.tf1(aa, 1.0, aa)) : fi.tf1(1.0 - damp, 0.0, 0.0 - damp);
+  fbk  = wgDC : *(g) : ma.tanh;
+};
+
+//============================================================================
+// PER-VOICE CONTROL SIGNALS
+//============================================================================
+env = gate : si.smooth(ba.tau2pole(select2(gate > 0, rel*0.3, att*0.3)));
+
+pFast = pressRaw : lag(0.012);
+pSlow = pressRaw : lag(0.35);
+mFast = moistRaw : lag(0.012);
+mSlow = moistRaw : lag(0.35);
+moist = mFast;
+
+// Movement detector: Pressure or Moisture gestures trigger physical artifacts.
+chg = min(1.0, 7.0*(abs(pFast - pSlow) + abs(mFast - mSlow))) : lag(0.04);
+
+P = pFast*(0.55 + 0.45*gain)*env;
+
+// Per-voice hash: every voice runs its clockwork at different, unsynced rates.
+vh1 = ma.frac(freq*0.01731 + 0.31);
+vh2 = ma.frac(freq*0.02917 + 0.77);
+
+//============================================================================
+// COMPONIUM ENGINE: smoothed sample-and-hold random LFOs
+//============================================================================
+rlfo(i, r) = no.noises(10, i) : ba.sAndH(trig) : si.smooth(c) : si.smooth(c)
+with {
+  ph   = os.lf_sawpos(r);
+  trig = ph < ph';
+  c    = ba.tau2pole(0.3/max(r, 0.01));
+};
+
+lfoMorph = rlfo(0, dRate*(0.55 + 0.5*vh1));
+lfoFM    = rlfo(1, dRate*(1.30 + 0.8*vh2));
+lfoSwell = rlfo(2, dRate*(0.40 + 0.3*vh2));
+lfoVowel = rlfo(3, dRate*(0.80 + 0.5*vh1));
+lfoShim  = rlfo(4, dRate*(2.10 + 0.9*vh1));
+
+// (a) Material Morph drift
+morph  = clip(0.0, 3.0, morphUI + 1.2*drift*lfoMorph);
+wgt(i) = cos(min(1.0, abs(morph - i))*ma.PI*0.5);
+
+// (b) audio-rate FM depth between upper partials
+fmDepth = drift*0.015*(0.6 + 0.4*lfoFM);
+
+//============================================================================
+// PITCH-SLIP INSTABILITIES
+//============================================================================
+slipRate  = 0.3 + 10.0*moist*grit + 30.0*chg*grit;
+slipTrig  = no.noises(10, 5) > (1.0 - 2.0*slipRate/ma.SR);
+slipAmp   = 0.4 + 0.6*abs(no.noises(10, 6));
+slipEnv   = (slipTrig*slipAmp : (max ~ *(ba.tau2pole(0.06)))) : lag(0.004);
+slipDepth = grit*(0.004 + 0.035*moist) + 0.02*chg*grit;
+f0 = freq*(1.0 - slipDepth*slipEnv);
+
+//============================================================================
+// 1. NONLINEAR STICK-SLIP FRICTION EXCITER
+//============================================================================
+// outputs: (force into the bodies, period-doubled growl component)
+exciter(fb) = ma.tanh(raw*drive)/ma.tanh(drive), P*fr*growl*sub
+with {
+  vb    = (0.12 + 0.55*bowSpeed)*(0.3 + 0.7*env);
+  // stickiness: dry = sharp stick-slip, wet = smooth slipping
+  k     = (1.6 + 1.2*(1.0 - moist))/vb;
+  phi(x) = x*k*exp(0.5 - 0.5*(k*x)*(k*x));
+  fr    = phi(vb - fb);
+  // period-doubling flip-flop clocked by the body's own zero crossings
+  fbl   = fb : fi.lowpass(2, min(freq*1.3, 0.4*ma.SR));
+  zc    = (fbl > 0.0) & (fbl' <= 0.0);
+  flip  = zc : (+ : %(2)) ~ _;
+  sub   = flip*2 - 1;
+  growl = grit*min(1.0, 2.5*chg + 2.5*max(0.0, pFast - 0.7));
+  rosin = grit*(1.0 - moist)*0.35*no.noises(10, 7);
+  raw   = P*fr*(1.0 + 0.85*growl*sub) + P*abs(fr)*rosin;
+  // nonlinear harmonic blooming
+  drive = 1.5 + 7.0*grit*(0.25 + chg + 0.5*pFast);
+};
+
+//============================================================================
+// 2. MATERIAL MATRIX
+//============================================================================
+// --- 0: Spun Crystal Glass --------------------------------------------------
+glassB    = thick*(0.15 + 0.85*pFast)*0.0012;
+gRatio(i) = (i + 1)*sqrt(1.0 + glassB*((i + 1)*(i + 1) - 1));
+gAmp(i)   = 1.0/pow(i + 1, 0.6);
+gT60(i)   = (1.0 + 9.0*reso*reso)/(1.0 + 0.22*i);
+glassAP   = 0.0 - thick*(0.15 + 0.6*pFast);
+glass(x)  = 0.7*modalFM(6, gRatio, gAmp, gT60, fmDepth, f0, x)
+          + 0.45*dwg(f0, 4, glassAP, 1.5 + 6.0*reso*reso, 0.12, x);
+
+// --- 1: Liquid Mercury Membrane --------------------------------------------
+mRatio(i) = ba.take(i + 1, (1.0, 1.59, 2.14, 2.30, 2.65, 2.92));
+mAmp(i)   = ba.take(i + 1, (1.0, 0.45, 0.38, 0.32, 0.27, 0.24));
+mT60(i)   = (0.35 + 2.5*reso*reso)/(1.0 + 0.3*i);
+mercury(x) = mb ~ ampPath
+with {
+  // tension modulation: amplitude-dependent pitch bend + pressure stiffening
+  mb(a)   = modalFM(6, mRatio, mAmp, mT60, 1.5*fmDepth,
+                    f0*(1.0 + 0.08*stiff*a*a + 0.03*stiff*pFast + 0.004*drift*lfoShim), x);
+  ampPath = fi.dcblocker : ma.tanh : abs : lag(0.03);
+};
+
+// --- 2: Bowed Metal Spring -------------------------------------------------
+springA   = 0.0 - (0.82 + 0.08*drift*lfoShim);
+spring(x) = 2.6*dwg(f0*(1.0 + 0.0015*drift*lfoShim), 8, springA, 2.0 + 10.0*reso*reso, 0.06, x);
+
+// --- 3: Panharmonicon Reed -------------------------------------------------
+vowel = clip(0.0, 2.0, 1.0 + 0.9*drift*lfoVowel + 0.8*(pFast - 0.5));
+vInterp(x0, x1, x2) = select2(vowel < 1.0, x1 + (x2 - x1)*(vowel - 1.0), x0 + (x1 - x0)*vowel);
+// formant tables: "o" -> "a" -> "i"
+frO(i) = ba.take(i + 1, (450, 800, 2830, 3500, 4950));
+frA(i) = ba.take(i + 1, (800, 1150, 2900, 3900, 4950));
+frI(i) = ba.take(i + 1, (270, 2140, 2950, 3900, 4950));
+gnO(i) = ba.take(i + 1, (0, -11, -22, -22, -50));
+gnA(i) = ba.take(i + 1, (0, -6, -32, -20, -50));
+gnI(i) = ba.take(i + 1, (0, -12, -26, -26, -44));
+fBw(i) = ba.take(i + 1, (70, 90, 110, 130, 140));
+fband(i) = fi.resonbp(min(fc, 0.45*ma.SR), fc/fBw(i), ba.db2linear(vInterp(gnO(i), gnA(i), gnI(i))))
+with { fc = vInterp(frO(i), frA(i), frI(i)); };
+formants = _ <: (par(i, 5, fband(i)) :> _), _ : (*(1.0), *(0.22)) :> _;
+
+reed(x) = (junction ~ bore) : formants
+with {
+  f     = clip(20.0, 0.45*ma.SR, f0);
+  Lr    = 0.5*ma.SR/f;
+  w     = 2.0*ma.PI*f/ma.SR;
+  pl    = 0.3;
+  comp  = 1.0 + pd1(1.0 - pl, 0.0, 0.0 - pl, w) + pd1(1.0, -1.0, 0.0 - wgP, w);
+  dl    = clip(1.5, 8180.0, Lr - comp);
+  turb  = (0.04 + 0.3*moist + 0.25*grit*chg)*(no.noises(10, 8) : fi.lowpass(2, 3500.0));
+  breath = env*(0.42 + 0.5*pFast)*(0.8 + 0.2*gain)*(1.0 + turb) + 0.1*x;
+  junction(ret) = breath + pd*rt
+  with {
+    pd = (0.0 - 0.95)*ret - breath;
+    rt = clip(-1.0, 1.0, 0.7 - 0.3*pd);
+  };
+  bore = de.fdelay(8192, dl) : fi.tf1(1.0 - pl, 0.0, 0.0 - pl) : wgDC : ma.tanh;
+};
+
+//============================================================================
+// 4. CROSS-COUPLED BODY NETWORK
+//============================================================================
+kappa = 0.5*reso*env;
+
+bodyBank(c0, c1, c2, c3, x) = glass(x + c0), mercury(x + c1), spring(x + c2), reed(x + c3);
+
+couple(o0, o1, o2, o3) = kappa*(S - wgt(0)*y0), kappa*(S - wgt(1)*y1),
+                         kappa*(S - wgt(2)*y2), kappa*(S - wgt(3)*y3)
+with {
+  y0 = o0 : fi.dcblocker : ma.tanh;
+  y1 = o1 : fi.dcblocker : ma.tanh;
+  y2 = o2 : fi.dcblocker : ma.tanh;
+  y3 = o3 : fi.dcblocker : ma.tanh;
+  S  = wgt(0)*y0 + wgt(1)*y1 + wgt(2)*y2 + wgt(3)*y3;
+};
+
+bodyNet = bodyBank ~ couple;
+
+//============================================================================
+// 3c. CLOCKWORK SWELLS (fifth, octave, minor seventh) + STEREO MIX
+//============================================================================
+swell(ratio, rmul, m) = m*os.osc(f0*(ratio - 1.0))*sw : cmode(f0*ratio, 1.0 + 3.0*reso, 50.0) : *(0.06)
+with {
+  ph = os.lf_sawpos(dRate*rmul*(1.0 + 0.25*lfoSwell));
+  sw = drift*pow(0.5 - 0.5*cos(2.0*ma.PI*ph), 2.0)*(0.7 + 0.3*lfoSwell);
+};
+
+mixer(o0, o1, o2, o3, gs) = mix, outL, outR
+with {
+  // subharmonic growl resonances (f0/2 and 3f0/2) excited by the period-doubled force
+  growl = (gs : cmode(f0*0.5, 0.3, 50.0))*0.03 + (gs : cmode(f0*1.5, 0.25, 50.0))*0.015;
+  mix  = wgt(0)*o0 + wgt(1)*o1 + wgt(2)*o2 + wgt(3)*o3 + growl;
+  s5   = swell(1.5, 1.0, mix);
+  s8   = swell(2.0, 0.6667, mix);
+  s7   = swell(1.7818, 0.75, mix);
+  pan  = 0.5 + 0.3*(vh1*2.0 - 1.0);
+  dry  = mix + 0.8*s8;
+  outL = dry*sqrt(1.0 - pan) + 0.9*s5 + 0.3*s7;
+  outR = dry*sqrt(pan) + 0.9*s7 + 0.3*s5;
+};
+
+// Exciter <-> resonator cross-feedback (DC blocker + tanh in the loop)
+fbAmt  = 0.5 + 1.4*reso;
+fbPath = fi.dcblocker : *(fbAmt) : ma.tanh;
+
+voice = ((exciter : (bodyNet, _) : mixer) ~ fbPath) : (!, _, _)
+      : par(i, 2, *(outLvl*1.4) : ma.tanh : *(0.3));
+
+// One shared Zita reverb on the summed voices. The poly engine runs `effect`
+// once; `process = voice : dm.zita_light;` would run 6 reverbs (one per voice)
+// and push 6 voices past real time in the browser.
+process = voice;
+effect  = dm.zita_light;

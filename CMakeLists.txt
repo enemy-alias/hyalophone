@@ -1,0 +1,65 @@
+cmake_minimum_required(VERSION 3.22)
+project(HYALOPHONE VERSION 1.0.0 LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+# ---- Faust -> C++ (needs the `faust` compiler on PATH) ----------------------
+find_program(FAUST_EXE faust REQUIRED)
+set(GEN_DIR ${CMAKE_BINARY_DIR}/faustgen)
+file(MAKE_DIRECTORY ${GEN_DIR})
+
+function(faust_gen dsp cls)
+  add_custom_command(
+    OUTPUT ${GEN_DIR}/${cls}.h
+    COMMAND ${FAUST_EXE} -lang cpp -ftz 2 -cn ${cls} -scn FaustBase
+            -a ${CMAKE_SOURCE_DIR}/Source/arch.cpp
+            -o ${GEN_DIR}/${cls}.h ${CMAKE_SOURCE_DIR}/dsp/${dsp}
+    DEPENDS ${CMAKE_SOURCE_DIR}/dsp/${dsp} ${CMAKE_SOURCE_DIR}/Source/arch.cpp
+    COMMENT "Faust: ${dsp} -> ${cls}.h")
+endfunction()
+
+faust_gen(hyalophone.dsp HyaloVoice)
+faust_gen(fx.dsp HyaloFx)
+
+# ---- JUCE ------------------------------------------------------------------
+include(FetchContent)
+FetchContent_Declare(JUCE
+  GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
+  GIT_TAG 8.0.4
+  GIT_SHALLOW ON)
+FetchContent_MakeAvailable(JUCE)
+
+juce_add_plugin(HYALOPHONE
+  COMPANY_NAME "inter_mission"
+  BUNDLE_ID "com.intermission.hyalophone"
+  PLUGIN_MANUFACTURER_CODE Intm
+  PLUGIN_CODE Hyal
+  IS_SYNTH TRUE
+  NEEDS_MIDI_INPUT TRUE
+  NEEDS_MIDI_OUTPUT FALSE
+  IS_MIDI_EFFECT FALSE
+  EDITOR_WANTS_KEYBOARD_FOCUS FALSE
+  COPY_PLUGIN_AFTER_BUILD TRUE
+  AU_MAIN_TYPE kAudioUnitType_MusicDevice
+  FORMATS AU
+  PRODUCT_NAME "HYALOPHONE")
+
+target_sources(HYALOPHONE PRIVATE
+  Source/PluginProcessor.cpp
+  Source/PluginEditor.cpp
+  Source/VoiceDSP.cpp
+  Source/FxDSP.cpp
+  ${GEN_DIR}/HyaloVoice.h
+  ${GEN_DIR}/HyaloFx.h)
+
+target_include_directories(HYALOPHONE PRIVATE Source ${GEN_DIR})
+
+target_compile_definitions(HYALOPHONE PUBLIC
+  JUCE_WEB_BROWSER=0
+  JUCE_USE_CURL=0
+  JUCE_VST3_CAN_REPLACE_VST2=0)
+
+target_link_libraries(HYALOPHONE
+  PRIVATE juce::juce_audio_utils
+  PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_lto_flags)

@@ -12,7 +12,7 @@ file(MAKE_DIRECTORY ${GEN_DIR})
 function(faust_gen dsp cls)
   add_custom_command(
     OUTPUT ${GEN_DIR}/${cls}.h
-    COMMAND ${FAUST_EXE} -lang cpp -ftz 2 -cn ${cls} -scn FaustBase
+    COMMAND ${FAUST_EXE} -lang cpp -ftz 1 -cn ${cls} -scn FaustBase
             -a ${CMAKE_SOURCE_DIR}/Source/arch.cpp
             -o ${GEN_DIR}/${cls}.h ${CMAKE_SOURCE_DIR}/dsp/${dsp}
     DEPENDS ${CMAKE_SOURCE_DIR}/dsp/${dsp} ${CMAKE_SOURCE_DIR}/Source/arch.cpp

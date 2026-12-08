@@ -21,6 +21,11 @@ jobs:
       - name: Build
         run: cmake --build build --config Release -j 4
 
+      - name: Render test (the engine must make sound)
+        run: |
+          clang++ -O3 -std=c++17 -flto -Ibuild/faustgen -ISource tests/render_test.cpp -o build/render_test
+          ./build/render_test
+
       - name: Sign (ad hoc) and package
         run: |
           COMP=$(find build -name "HYALOPHONE.component" -type d -path "*artefacts*" | head -1)

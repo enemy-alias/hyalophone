@@ -1,4 +1,4 @@
-name: build-au
+name: build-plugins
 
 on:
   push:
@@ -28,6 +28,10 @@ jobs:
           codesign --force --deep -s - "$COMP"
           mkdir -p dist
           ditto -c -k --keepParent "$COMP" dist/HYALOPHONE-AU.zip
+          VST=$(find build -name "HYALOPHONE.vst3" -type d -path "*artefacts*" | head -1)
+          echo "vst3: $VST"
+          codesign --force --deep -s - "$VST"
+          ditto -c -k --keepParent "$VST" dist/HYALOPHONE-VST3.zip
 
       - name: Validate with auval
         run: |
@@ -43,3 +47,8 @@ jobs:
         with:
           name: HYALOPHONE-AU
           path: dist/HYALOPHONE-AU.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HYALOPHONE-VST3
+          path: dist/HYALOPHONE-VST3.zip

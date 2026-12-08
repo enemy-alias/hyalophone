@@ -3,6 +3,29 @@ on:
   push:
     paths: [ "tests/**", "dsp/**", ".github/workflows/diag.yml" ]
 jobs:
+  diag-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+          brew install faust
+          faust --version | head -1
+          echo "/home/linuxbrew/.linuxbrew/bin" >> $GITHUB_PATH
+      - name: variants
+        run: |
+          for ftz in 0 1; do
+            mkdir -p g$ftz
+            faust -lang cpp -ftz $ftz -cn HyaloVoice -scn FaustBase -a Source/arch.cpp -o g$ftz/HyaloVoice.h dsp/hyalophone.dsp
+            faust -lang cpp -ftz $ftz -cn HyaloFx -scn FaustBase -a Source/arch.cpp -o g$ftz/HyaloFx.h dsp/fx.dsp
+            for opt in -O0 -O3; do
+              g++ $opt -std=c++17 -Ig$ftz -ISource tests/diag.cpp -o d && echo "linux ftz $ftz $opt: $(./d)"
+            done
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: generated-linux
+          path: g1/
   diag:
     runs-on: macos-latest
     steps:

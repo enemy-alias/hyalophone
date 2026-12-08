@@ -39,10 +39,10 @@ public:
     bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override { return 10.0; }
 
-    int getNumPrograms() override { return 1; }
-    int getCurrentProgram() override { return 0; }
-    void setCurrentProgram (int) override {}
-    const juce::String getProgramName (int) override { return {}; }
+    int getNumPrograms() override;
+    int getCurrentProgram() override { return currentProgram; }
+    void setCurrentProgram (int) override;
+    const juce::String getProgramName (int) override;
     void changeProgramName (int, const juce::String&) override {}
 
     void getStateInformation (juce::MemoryBlock& destData) override;
@@ -53,6 +53,19 @@ public:
 
     juce::AudioProcessorValueTreeState apvts;
     juce::MidiKeyboardState keyboardState;
+
+    // read by the editor
+    std::array<std::atomic<int>, numVoices> uiNote;
+    std::array<std::atomic<float>, numVoices> uiLevel;
+    std::atomic<float> uiPeakL { 0.0f }, uiPeakR { 0.0f };
+
+    // A/B comparison
+    int abSlot = 0;
+    juce::ValueTree abStore[2];
+    void selectSlot (int slot);
+    void copyAtoB();
+
+    float param (const char* id) const { return apvts.getRawParameterValue (id)->load(); }
 
 private:
     struct Link { FAUSTFLOAT* zone; std::atomic<float>* value; };
@@ -89,6 +102,7 @@ private:
     static constexpr int chunk = 256;
     std::vector<float> voiceL, voiceR, fxInL, fxInR;
 
+    int currentProgram = 0;
     uint64_t counter = 0;
     float bendRatio = 1.0f;
     bool sustainDown = false;

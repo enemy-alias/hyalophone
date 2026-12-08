@@ -54,6 +54,11 @@ target_sources(HYALOPHONE PRIVATE
   ${GEN_DIR}/HyaloVoice.h
   ${GEN_DIR}/HyaloFx.h)
 
+juce_add_binary_data(HyaloFonts SOURCES
+  Resources/fonts/B612-Regular.ttf
+  Resources/fonts/B612-Bold.ttf
+  Resources/fonts/B612Mono-Regular.ttf)
+
 target_include_directories(HYALOPHONE PRIVATE Source ${GEN_DIR})
 
 target_compile_definitions(HYALOPHONE PUBLIC
@@ -62,5 +67,5 @@ target_compile_definitions(HYALOPHONE PUBLIC
   JUCE_VST3_CAN_REPLACE_VST2=0)
 
 target_link_libraries(HYALOPHONE
-  PRIVATE juce::juce_audio_utils
+  PRIVATE juce::juce_audio_utils HyaloFonts
   PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_lto_flags)

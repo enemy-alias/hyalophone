@@ -79,6 +79,9 @@ HyaloProcessor::HyaloProcessor()
     : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "HYALOPHONE", createLayout())
 {
+    for (auto& n : uiNote)  n.store (-1);
+    for (auto& l : uiLevel) l.store (0.0f);
+
     for (auto& v : voices)
     {
         v.dsp.reset (createVoiceDSP());
@@ -93,6 +96,8 @@ HyaloProcessor::HyaloProcessor()
                 if (auto* z = v.ui.get (d.faustLabel))
                     v.links.push_back ({ z, apvts.getRawParameterValue (d.id) });
     }
+
+    setCurrentProgram (0);
 
     fx.reset (createFxDSP());
     fx->buildUserInterface (&fxUI);
@@ -241,12 +246,25 @@ void HyaloProcessor::renderVoices (juce::AudioBuffer<float>& buffer, int start, 
             v.dsp->compute (n, nullptr, outs);
 
             float peak = 0.0f;
+            bool bad = false;
+            for (int i = 0; i < n; ++i)
+                if (! std::isfinite (voiceL[(size_t) i]) || ! std::isfinite (voiceR[(size_t) i])) { bad = true; break; }
+            if (bad)   // never let one voice poison the mix: silence it and reset its state
+            {
+                v.dsp->instanceClear();
+                std::fill (voiceL.begin(), voiceL.begin() + n, 0.0f);
+                std::fill (voiceR.begin(), voiceR.begin() + n, 0.0f);
+            }
             for (int i = 0; i < n; ++i)
             {
                 outL[pos + i] += voiceL[(size_t) i];
                 outR[pos + i] += voiceR[(size_t) i];
                 peak = juce::jmax (peak, std::abs (voiceL[(size_t) i]), std::abs (voiceR[(size_t) i]));
             }
+
+            const size_t vi = (size_t) (&v - voices.data());
+            uiLevel[vi].store (juce::jmax (peak, uiLevel[vi].load() * 0.97f));
+            uiNote[vi].store (v.note);
 
             if (! v.held && ! v.sustained)
             {
@@ -255,6 +273,8 @@ void HyaloProcessor::renderVoices (juce::AudioBuffer<float>& buffer, int start, 
                 {
                     v.active = false;
                     v.note = -1;
+                    uiNote[vi].store (-1);
+                    uiLevel[vi].store (0.0f);
                 }
             }
         }
@@ -299,7 +319,94 @@ void HyaloProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
         FAUSTFLOAT* ins[2]  = { fxInL.data(), fxInR.data() };
         FAUSTFLOAT* outs[2] = { L + p, R + p };
         fx->compute (n, ins, outs);
+        for (int i = 0; i < n; ++i)
+            if (! std::isfinite (L[p + i]) || ! std::isfinite (R[p + i]))
+            {
+                fx->instanceClear();
+                std::fill (L + p, L + p + n, 0.0f);
+                std::fill (R + p, R + p + n, 0.0f);
+                break;
+            }
     }
+
+    float pl = 0.0f, pr = 0.0f;
+    for (int i = 0; i < numSamples; ++i) { pl = juce::jmax (pl, std::abs (L[i])); pr = juce::jmax (pr, std::abs (R[i])); }
+    uiPeakL.store (juce::jmax (pl, uiPeakL.load() * 0.9f));
+    uiPeakR.store (juce::jmax (pr, uiPeakR.load() * 0.9f));
+}
+
+//==============================================================================
+// Factory presets: the sections of the tour and range recordings.
+namespace
+{
+    struct Preset { const char* name; std::vector<std::pair<const char*, float>> values; };
+
+    const std::vector<Preset>& presets()
+    {
+        static const std::vector<Preset> list = {
+            { "Wet rim",            {} },
+            { "Mercury bloom",      { { "morph", 1.0f }, { "grit", 0.85f } } },
+            { "Spring choir",       { { "morph", 2.0f }, { "resonance", 0.9f }, { "drift", 0.6f } } },
+            { "Free reed, vowels",  { { "morph", 3.0f }, { "drift", 0.7f }, { "driftrate", 1.2f } } },
+            { "Clockwork",          { { "morph", 1.5f }, { "resonance", 0.95f }, { "drift", 1.0f }, { "driftrate", 0.8f }, { "grit", 0.6f }, { "pressure", 0.7f } } },
+            { "Chladni glass",      { { "resonance", 0.7f }, { "drift", 0.3f }, { "grit", 0.35f }, { "pressure", 0.6f }, { "chladni", 0.75f } } },
+            { "Meantone reed",      { { "temper", 3.0f }, { "morph", 3.0f }, { "drift", 0.4f }, { "driftrate", 0.6f }, { "pressure", 0.7f } } },
+            { "Dry chalk",          { { "morph", 0.2f }, { "grit", 1.0f }, { "moisture", 0.0f }, { "pressure", 0.95f }, { "bowspeed", 0.3f }, { "resonance", 0.4f }, { "drift", 0.1f } } },
+            { "Whisper",            { { "pressure", 0.22f }, { "moisture", 1.0f }, { "grit", 0.05f }, { "resonance", 0.8f }, { "drift", 0.2f }, { "attack", 1.5f }, { "release", 3.0f } } },
+            { "Spring edge",        { { "morph", 2.0f }, { "resonance", 0.98f }, { "drift", 1.0f }, { "driftrate", 2.5f }, { "grit", 0.7f }, { "pressure", 0.75f }, { "bray", 0.8f } } },
+            { "Bell organ",         { { "temper", 3.0f }, { "chladni", 1.0f }, { "chexp", 2.4f }, { "morph", 2.7f }, { "pressure", 0.7f }, { "resonance", 0.75f }, { "drift", 0.3f } } },
+            { "Struck glass",       { { "chladni", 0.6f }, { "morph", 0.5f }, { "attack", 0.001f }, { "release", 0.25f }, { "bowspeed", 1.0f }, { "pressure", 0.9f }, { "grit", 0.8f }, { "resonance", 0.85f } } },
+            { "Third sound",        { { "third", 1.0f }, { "grit", 0.1f }, { "drift", 0.0f }, { "resonance", 0.5f } } },
+        };
+        return list;
+    }
+
+    const std::vector<std::pair<const char*, float>>& presetBase()
+    {
+        static const std::vector<std::pair<const char*, float>> base = {
+            { "pressure", 0.65f }, { "moisture", 0.25f }, { "grit", 0.4f }, { "bowspeed", 0.5f }, { "morph", 0.0f },
+            { "thickness", 0.4f }, { "stiffness", 0.5f }, { "drift", 0.25f }, { "driftrate", 0.5f }, { "resonance", 0.6f },
+            { "attack", 0.03f }, { "release", 1.2f }, { "level", 0.8f }, { "case", 0.5f }, { "bray", 0.35f },
+            { "chladni", 0.0f }, { "chexp", 1.9f }, { "temper", 1.0f }, { "homekey", 0.0f }, { "third", 0.3f },
+            { "revmix", 0.3f }, { "revdecay", 3.5f } };
+        return base;
+    }
+}
+
+int HyaloProcessor::getNumPrograms() { return (int) presets().size(); }
+
+const juce::String HyaloProcessor::getProgramName (int i)
+{
+    return juce::isPositiveAndBelow (i, (int) presets().size()) ? juce::String (presets()[(size_t) i].name) : juce::String();
+}
+
+void HyaloProcessor::setCurrentProgram (int i)
+{
+    if (! juce::isPositiveAndBelow (i, (int) presets().size()))
+        return;
+    currentProgram = i;
+    auto set = [this] (const char* id, float v)
+    {
+        if (auto* p = apvts.getParameter (id))
+            p->setValueNotifyingHost (p->convertTo0to1 (v));
+    };
+    for (const auto& kv : presetBase()) set (kv.first, kv.second);
+    for (const auto& kv : presets()[(size_t) i].values) set (kv.first, kv.second);
+}
+
+void HyaloProcessor::selectSlot (int slot)
+{
+    if (slot == abSlot) return;
+    abStore[abSlot] = apvts.copyState();
+    abSlot = slot;
+    if (abStore[slot].isValid())
+        apvts.replaceState (abStore[slot].createCopy());
+}
+
+void HyaloProcessor::copyAtoB()
+{
+    if (abSlot == 0) abStore[1] = apvts.copyState();
+    else if (abStore[0].isValid()) { abStore[1] = abStore[0].createCopy(); apvts.replaceState (abStore[1].createCopy()); }
 }
 
 //==============================================================================

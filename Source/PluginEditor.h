@@ -147,6 +147,7 @@ public:
     std::unique_ptr<hy::Segmented> segmented;
     std::unique_ptr<hy::ArkField> field;
     bool isOn() const;
+    int glyphH = 136, rowH = 30;
 
 private:
     juce::AudioProcessorValueTreeState& apvts;
@@ -166,10 +167,12 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     void mouseDown (const juce::MouseEvent&) override;
+    std::function<void (int)> onPage;
+    int page = 0;
 private:
     void parameterChanged (const juce::String&, float) override;
     HyaloProcessor& proc;
-    juce::Rectangle<int> presetBox, prevArrow, nextArrow, tuningBox, abBox, meterBox;
+    juce::Rectangle<int> presetBox, prevArrow, nextArrow, tuningBox, abBox, meterBox, pageBox;
 };
 
 //==============================================================================
@@ -183,6 +186,7 @@ public:
     void resized() override;
 
     static constexpr int baseW = 1280, baseH = 784;
+    void setPage (int pg) { header.page = pg; header.repaint(); showPage (pg); }
 
 private:
     void timerCallback() override;
@@ -193,6 +197,8 @@ private:
     GlassView glass;
     BodyPanel body;
     Module rail, spindle, barrels, ark, casing;
+    Module jacks, comb, pipes, noise, room;
+    void showPage (int);
     float time = 0.0f;
     bool lastStrict = true;
 

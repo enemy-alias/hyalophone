@@ -18,13 +18,15 @@ struct ParamDef
     bool fx;                  // true: reverb DSP, false: every voice
 };
 
-class HyaloProcessor : public juce::AudioProcessor
+class HyaloProcessor : public juce::AudioProcessor,
+                       private juce::AudioProcessorValueTreeState::Listener,
+                       private juce::AsyncUpdater
 {
 public:
     static constexpr int numVoices = 6;
 
     HyaloProcessor();
-    ~HyaloProcessor() override = default;
+    ~HyaloProcessor() override { apvts.removeParameterListener ("strict", this); }
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
@@ -44,6 +46,7 @@ public:
     int getCurrentProgram() override { return currentProgram; }
     void setCurrentProgram (int) override;
     const juce::String getProgramName (int) override;
+    static juce::String getProgramFolder (int);
     void changeProgramName (int, const juce::String&) override {}
 
     void getStateInformation (juce::MemoryBlock& destData) override;
@@ -101,7 +104,9 @@ private:
     long lastStep = -1;
     int varIdx[2] = { 0, 0 };
     int curState = 0;
-    juce::Random rng;
+    juce::Random rng { 1821 };   // fixed seed: the same performance gives the same render
+    void parameterChanged (const juce::String&, float) override { triggerAsyncUpdate(); }
+    void handleAsyncUpdate() override { setArkText (getArkText()); }
 
     struct Voice
     {
@@ -131,6 +136,7 @@ private:
     std::unique_ptr<FaustBase> fx;
     ZoneUI fxUI;
     std::vector<Link> fxLinks;
+    FAUSTFLOAT* sustainZone = nullptr;
 
     static constexpr int chunk = 256;
     std::vector<float> voiceL, voiceR, fxInL, fxInR;

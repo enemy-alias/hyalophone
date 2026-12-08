@@ -152,6 +152,11 @@ namespace hy
             else if (paramId == "every") v = String (roundToInt (x)) + (roundToInt (x) == 1 ? " bar" : " bars");
             else if (paramId == "gradus") v = String (roundToInt (x));
             else if (paramId == "swell") v = String (x, 1) + ":1";
+            else if (paramId == "space") { static const char* sp[5] = { "open", "music room", "cabinet", "chapel", "nave" }; v = sp[jlimit (0, 4, roundToInt (x))]; }
+            else if (paramId == "pipereg") { v = x < 0.5f ? "16ft" : x < 1.5f ? "8ft" : "4ft"; if (std::abs (x - (float) roundToInt (x)) > 0.05f) v = String (x, 2); }
+            else if (paramId == "echotime") v = String (roundToInt (x)) + " ms";
+            else if (paramId == "tickrate") v = String (x, 1) + " Hz";
+            else if (paramId == "tinedecay") v = String (x, 1) + " s";
             else if (paramId == "morph") v = String (x, 2);
             else if (paramId == "attack") v = String (x, x < 0.1f ? 3 : 2);
             else v = String (x, x >= 10.0f ? 1 : 2);
@@ -281,30 +286,49 @@ void GlassView::paint (Graphics& g)
     }
     std::sort (vs.begin(), vs.end(), [] (const V& a, const V& b) { return a.note < b.note; });
 
-    const float grit = proc.param ("grit");
+    // Each sounding note is drawn as its body: a glass rim bending in its mode (more nodes with the
+    // Chladni setting, less bending when thicker), a mercury surface rippling at its stiffness, a spring
+    // coiled round, a reed tongue swinging in its slot. Blends between materials are drawn between.
+    const float grit = proc.param ("grit"), morph = proc.param ("morph"), thick = proc.param ("thickness");
+    const float stiff = proc.param ("stiffness"), chl = proc.param ("chladni");
+    float w[4];
+    for (int m = 0; m < 4; ++m) w[m] = jmax (0.0f, 1.0f - std::abs (morph - (float) m));
     for (size_t i = 0; i < vs.size(); ++i)
     {
         const auto& v = vs[i];
         const float R = rimRadius (v.note), lv = jlimit (0.0f, 1.0f, v.level * 6.0f);
-        const float a = 0.012f + 0.05f * lv, ph = -1.55f + 0.08f * std::sin (time * 0.9f + (float) i * 1.7f);
+        const float a = (0.012f + 0.05f * lv) * (1.35f - 0.7f * thick), ph = -1.55f + 0.08f * std::sin (time * 0.9f + (float) i * 1.7f);
+        const float modeN = 2.0f + std::round (3.0f * chl);
         const auto colour = rimColour (v.note);
-        auto rim = [&] (float amp, float k, float phase)
+        auto body = [&] (float amp, float k, float phase)
         {
             Path p;
-            for (int s = 0; s <= 180; ++s)
+            for (int s = 0; s <= 360; ++s)
             {
-                const float t = (float) s / 180.0f * MathConstants<float>::twoPi;
-                const float rr = R * (1.0f + amp * std::cos (k * (t - phase)));
-                const Point<float> q (c.x + rr * std::cos (t), c.y + rr * std::sin (t));
+                const float t = (float) s / 360.0f * MathConstants<float>::twoPi;
+                // glass: rim mode
+                const float rg = R * (1.0f + amp * std::cos (k * (t - phase)));
+                // mercury: travelling surface ripples, finer when stiffer
+                const float ripples = 8.0f + std::round (14.0f * stiff);
+                const float rm = R * (1.0f + amp * 0.45f * std::sin (ripples * t - time * 4.0f) * (0.6f + 0.4f * std::cos (2.0f * (t - phase))));
+                // spring: the ring wound as a coil
+                const float coil = 36.0f, rs = R + 4.0f * std::cos (coil * t + time * 2.0f);
+                const float ts = t + 0.035f * std::sin (coil * t + time * 2.0f);
+                // free reed: squared slot with the tongue flapping on the finger side
+                const float pw = 6.0f, sq = R / std::pow (std::pow (std::abs (std::cos (t)), pw) + std::pow (std::abs (std::sin (t)), pw), 1.0f / pw) * 0.92f;
+                const float rr2 = sq * (1.0f + amp * 1.6f * std::exp (-6.0f * (1.0f - std::cos (t - phase))) * std::sin (time * 14.0f));
+                const float tt = w[2] * ts + (1.0f - w[2]) * t;
+                const float rr = w[0] * rg + w[1] * rm + w[2] * rs + w[3] * rr2;
+                const Point<float> q (c.x + rr * std::cos (tt), c.y + rr * std::sin (tt));
                 if (s == 0) p.startNewSubPath (q); else p.lineTo (q);
             }
             p.closeSubPath();
             return p;
         };
         g.setColour (colour.withAlpha (0.35f));
-        g.strokePath (rim (a * (0.4f + grit), 3.0f, ph + 0.3f), PathStrokeType (0.9f));
+        g.strokePath (body (a * (0.4f + grit), modeN + 1.0f, ph + 0.3f), PathStrokeType (0.9f));
         g.setColour (colour.withAlpha (0.45f + 0.55f * lv));
-        g.strokePath (rim (a, 2.0f, ph), PathStrokeType (1.5f));
+        g.strokePath (body (a, modeN, ph), PathStrokeType (1.5f));
         const float rr = R * (1.0f + a);
         g.setColour (colour);
         g.fillPath (circle ({ c.x + rr * std::cos (ph), c.y + rr * std::sin (ph) }, 3.2f));
@@ -583,12 +607,12 @@ void Module::resized()
 {
     auto r = getLocalBounds().reduced (10, 0);
     r.removeFromTop (30);
-    glyphArea = r.removeFromTop (136).toFloat();
+    glyphArea = r.removeFromTop (glyphH).toFloat();
     if (segmented) { r.removeFromTop (10); segmented->setBounds (r.removeFromTop (26)); }
     if (field)     { r.removeFromTop (10); field->setBounds (r.removeFromTop (28)); }
     r.removeFromTop (6);
     r.reduce (2, 0);
-    for (auto& row : rows) row->setBounds (r.removeFromTop (30));
+    for (auto& row : rows) row->setBounds (r.removeFromTop (rowH));
 }
 
 void Module::paint (Graphics& g)
@@ -648,6 +672,7 @@ void HeaderBar::resized()
     meterBox  = { getWidth() - 16 - 96, cy, 96, h };
     abBox     = { meterBox.getX() - 14 - 112, cy, 112, h };
     tuningBox = { abBox.getX() - 14 - 200, cy, 200, h };
+    pageBox   = { 200, cy, 150, h };
 }
 
 void HeaderBar::paint (Graphics& g)
@@ -655,6 +680,21 @@ void HeaderBar::paint (Graphics& g)
     g.setColour (col::edge); g.drawHorizontalLine (getHeight() - 1, 0, (float) getWidth());
     label (g, "HYALOPHONE", { 16, 0, 260, (float) getHeight() }, Justification::centredLeft, col::text, sans (14.0f, true).withExtraKerningFactor (0.32f));
 
+    {
+        drawWell (g, pageBox.toFloat());
+        static const char* pages[2] = { "Friction", "Stops" };
+        const float pw = (float) (pageBox.getWidth() - 4) / 2.0f;
+        for (int i = 0; i < 2; ++i)
+        {
+            auto b = Rectangle<float> ((float) pageBox.getX() + 2.0f + pw * (float) i, (float) pageBox.getY() + 2.0f, pw - 2.0f, (float) pageBox.getHeight() - 4.0f);
+            if (i == page)
+            {
+                g.setGradientFill (ColourGradient (Colour (0xffece8de), b.getX(), b.getY(), Colour (0xffc9c3b7), b.getX(), b.getBottom(), false));
+                g.fillRoundedRectangle (b, 3.0f);
+            }
+            label (g, pages[i], b, Justification::centred, i == page ? Colour (0xff16161a) : col::mid, sans (11.0f));
+        }
+    }
     drawWell (g, presetBox.toFloat());
     label (g, "<", prevArrow.toFloat(), Justification::centred, col::mid, mono (12.0f));
     label (g, ">", nextArrow.toFloat(), Justification::centred, col::mid, mono (12.0f));
@@ -699,12 +739,29 @@ void HeaderBar::mouseDown (const MouseEvent& e)
 {
     const auto pos = e.getPosition();
     const int n = proc.getNumPrograms();
-    if (prevArrow.contains (pos)) { proc.setCurrentProgram ((proc.getCurrentProgram() + n - 1) % n); repaint(); }
+    if (pageBox.contains (pos))
+    {
+        page = (pos.x - pageBox.getX()) * 2 / pageBox.getWidth() > 0 ? 1 : 0;
+        if (onPage) onPage (page);
+        repaint();
+    }
+    else if (prevArrow.contains (pos)) { proc.setCurrentProgram ((proc.getCurrentProgram() + n - 1) % n); repaint(); }
     else if (nextArrow.contains (pos)) { proc.setCurrentProgram ((proc.getCurrentProgram() + 1) % n); repaint(); }
     else if (presetBox.contains (pos))
     {
-        PopupMenu m;
-        for (int i = 0; i < n; ++i) m.addItem (i + 1, String (i + 1).paddedLeft ('0', 2) + "  " + proc.getProgramName (i), true, i == proc.getCurrentProgram());
+        PopupMenu m, sub;
+        String folder;
+        for (int i = 0; i < n; ++i)
+        {
+            const auto f = HyaloProcessor::getProgramFolder (i);
+            if (f != folder)
+            {
+                if (folder.isNotEmpty()) m.addSubMenu (folder, sub);
+                sub = PopupMenu(); folder = f;
+            }
+            sub.addItem (i + 1, proc.getProgramName (i), true, i == proc.getCurrentProgram());
+        }
+        if (folder.isNotEmpty()) m.addSubMenu (folder, sub);
         m.showMenuAsync (PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (presetBox)),
                          [sp = SafePointer<HeaderBar> (this)] (int r) { if (sp && r > 0) { sp->proc.setCurrentProgram (r - 1); sp->repaint(); } });
     }
@@ -739,12 +796,16 @@ void HeaderBar::mouseDown (const MouseEvent& e)
 HyaloEditor::HyaloEditor (HyaloProcessor& p)
     : AudioProcessorEditor (&p), proc (p), header (p), glass (p), body (p),
       rail (p.apvts, "Rail", nullptr), spindle (p.apvts, "Spindle", nullptr), barrels (p.apvts, "Barrels", "barrels"),
-      ark (p.apvts, "Ark", "arkon"), casing (p.apvts, "Case", nullptr)
+      ark (p.apvts, "Ark", "arkon"), casing (p.apvts, "Case", nullptr),
+      jacks (p.apvts, "Jacks", nullptr), comb (p.apvts, "Comb", nullptr), pipes (p.apvts, "Pipes", nullptr),
+      noise (p.apvts, "Mechanism", nullptr), room (p.apvts, "Room", nullptr)
 {
     addAndMakeVisible (content);
     for (Component* c : { (Component*) &header, (Component*) &body, (Component*) &rail, (Component*) &spindle,
-                          (Component*) &barrels, (Component*) &ark, (Component*) &casing })
+                          (Component*) &barrels, (Component*) &ark, (Component*) &casing,
+                          (Component*) &jacks, (Component*) &comb, (Component*) &pipes, (Component*) &noise, (Component*) &room })
         content.addAndMakeVisible (c);
+    header.onPage = [this] (int pg) { showPage (pg); };
     content.addAndMakeVisible (glass);
 
     auto& apvts = p.apvts;
@@ -754,8 +815,20 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
     for (auto [id, l] : { std::pair<const char*, const char*> { "resonance", "Resonance" }, { "drift", "Drift" }, { "driftrate", "Rate" },
                           { "swell", "Swell" }, { "third", "Third sound" } })
         spindle.addRow (std::make_unique<Row> (apvts, id, l));
-    for (auto [id, l] : { std::pair<const char*, const char*> { "case", "Case" }, { "bray", "Bray" }, { "revmix", "Room" }, { "revdecay", "Decay" }, { "level", "Level" } })
+    for (auto [id, l] : { std::pair<const char*, const char*> { "case", "Case" }, { "bray", "Bray" }, { "glasslvl", "Glass" }, { "level", "Level" } })
         casing.addRow (std::make_unique<Row> (apvts, id, l));
+
+    using RowSpec = std::pair<const char*, const char*>;
+    auto fill = [&apvts] (Module& m, std::initializer_list<RowSpec> specs)
+    {
+        for (auto [id, l] : specs) m.addRow (std::make_unique<Row> (apvts, id, l));
+    };
+    fill (jacks, { { "jacklvl", "Level" }, { "pluckpos", "Position" }, { "quill", "Quill" }, { "buff", "Buff stop" } });
+    fill (comb,  { { "comblvl", "Level" }, { "tinehard", "Hardness" }, { "tinedecay", "Decay" } });
+    fill (pipes, { { "pipelvl", "Level" }, { "pipereg", "Register" }, { "pipeflue", "Stopped/open" }, { "chiff", "Chiff" }, { "pedal", "Pedal 16ft" } });
+    fill (noise, { { "keynoise", "Keys" }, { "pedalnoise", "Pedal" }, { "clock", "Clockwork" }, { "tickrate", "Tick rate" }, { "bellows", "Bellows" }, { "ambience", "Ambience" } });
+    fill (room,  { { "space", "Space" }, { "revmix", "Mix" }, { "revdecay", "Decay" }, { "echo", "Echo" }, { "echotime", "Echo time" } });
+    for (Module* m : { &jacks, &comb, &pipes, &noise, &room }) { m->glyphH = 136; m->rowH = 26; }
 
     barrels.segmented = std::make_unique<Segmented> (StringArray { "Barrels", "Dice" }, roundToInt (p.param ("seqmode")));
     barrels.segmented->onChange = [this] (int i) { beginP (proc.apvts, "seqmode"); setP (proc.apvts, "seqmode", (float) i); endP (proc.apvts, "seqmode"); };
@@ -961,6 +1034,135 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
         label (g, "6k", { r.getRight() - 50, base + 6, 40, 12 }, Justification::centredRight, col::mid, mono (9.0f));
     };
 
+    // ---- Stops page drawings ----
+    jacks.drawGlyph = [this] (Graphics& g, Rectangle<float> r)
+    {
+        // string from nut to bridge, pulled aside by the quill at the pluck point; felt pad when the buff stop is on
+        const float pos = proc.param ("pluckpos"), quillH = proc.param ("quill"), buff = proc.param ("buff"), lvl = proc.param ("jacklvl");
+        float act = 0.0f;
+        for (size_t i = 0; i < HyaloProcessor::numVoices; ++i) if (proc.uiNote[i].load() >= 0) act = jmax (act, proc.uiLevel[i].load());
+        const float x0 = 16.0f, x1 = r.getRight() - 16.0f, y = 52.0f, px = x0 + (x1 - x0) * pos;
+        const float amp = (6.0f + 10.0f * jlimit (0.0f, 1.0f, act * 6.0f)) * std::sin (time * 9.0f) * (lvl > 0.01f ? 1.0f : 0.0f);
+        Path str; str.startNewSubPath (x0, y); str.lineTo (px, y - amp); str.lineTo (x1, y);
+        g.setColour (col::ink.withAlpha (0.35f + 0.65f * lvl)); g.strokePath (str, PathStrokeType (1.4f));
+        g.setColour (col::mid); g.fillRect (x0 - 4.0f, y - 10.0f, 3.0f, 20.0f); g.fillRect (x1 + 1.0f, y - 10.0f, 3.0f, 20.0f);
+        // the jack: a slip of wood with the quill (tongue) under the string
+        g.setColour (col::ink.withAlpha (0.8f));
+        g.drawRect (Rectangle<float> (px - 5.0f, y + 6.0f, 10.0f, 50.0f), 1.1f);
+        g.drawLine (px, y + 14.0f, px - 4.0f - 6.0f * quillH, y + 4.0f, 1.0f + 1.2f * quillH);
+        if (buff > 0.02f)
+        {
+            auto pad = Rectangle<float> (x0 + 8.0f, y - 16.0f, 22.0f, 12.0f + 4.0f * buff);
+            g.setColour (col::ink.withAlpha (0.25f + 0.6f * buff));
+            for (float hx = pad.getX(); hx < pad.getRight(); hx += 3.0f) g.drawLine (hx, pad.getY(), hx + 3.0f, pad.getBottom(), 0.8f);
+            g.drawRect (pad, 1.0f);
+        }
+        label (g, "nut", { x0 - 6.0f, 112.0f, 40.0f, 12.0f }, Justification::centredLeft, col::mid, mono (9.0f));
+        label (g, "bridge", { x1 - 40.0f, 112.0f, 46.0f, 12.0f }, Justification::centredRight, col::mid, mono (9.0f));
+    };
+    comb.drawGlyph = [this] (Graphics& g, Rectangle<float> r)
+    {
+        // a music-box comb: tine length goes as 1/sqrt(frequency); sounding tines in Franklin's colours
+        const float hard = proc.param ("tinehard"), lvl = proc.param ("comblvl");
+        std::vector<int> notes;
+        for (size_t i = 0; i < HyaloProcessor::numVoices; ++i) if (proc.uiNote[i].load() >= 0) notes.push_back (proc.uiNote[i].load());
+        const int n0 = 48, count = 25;
+        const float w = (r.getWidth() - 32.0f) / (float) count;
+        g.setColour (col::mid); g.fillRect (12.0f, 14.0f, r.getWidth() - 24.0f, 10.0f);
+        for (int k = 0; k < count; ++k)
+        {
+            const int note = n0 + k * 2;
+            const float len = 96.0f / std::sqrt (std::pow (2.0f, (float) (note - n0) / 12.0f)) - 6.0f;
+            const float x = 16.0f + w * (float) k + w * 0.5f;
+            bool sounding = false;
+            for (int nn : notes) if (std::abs (nn - note) <= 1) sounding = true;
+            const float wob = sounding ? 2.5f * std::sin (time * 30.0f + (float) k) : 0.0f;
+            g.setColour (sounding ? rimColour (note) : col::ink.withAlpha (0.35f + 0.5f * lvl));
+            g.drawLine (x, 24.0f, x + wob, 24.0f + len, 1.0f + 1.5f * hard);
+        }
+    };
+    pipes.drawGlyph = [this] (Graphics& g, Rectangle<float> r)
+    {
+        // 16, 8 and 4 foot pipes, lengths 4:2:1; a cap marks stopped pipes; weight shows the register
+        const float reg = proc.param ("pipereg"), flue = proc.param ("pipeflue"), lvl = proc.param ("pipelvl"), ped = proc.param ("pedal");
+        static const char* feet[3] = { "16", "8", "4" };
+        for (int i = 0; i < 3; ++i)
+        {
+            float wt = jmax (0.0f, 1.0f - std::abs (reg - (float) i));
+            if (i == 0) wt = jmax (wt, ped);
+            const float len = 96.0f / std::pow (2.0f, (float) i) * 0.95f + 8.0f, pw = 16.0f - 3.0f * (float) i;
+            const float x = 30.0f + 62.0f * (float) i, base = 118.0f, top = base - len;
+            g.setColour (col::ink.withAlpha (0.2f + 0.8f * wt * jmax (lvl, ped)));
+            g.drawRect (Rectangle<float> (x, top, pw, len - 12.0f), 1.2f);
+            Path foot; foot.startNewSubPath (x, base - 12.0f); foot.lineTo (x + pw * 0.5f, base); foot.lineTo (x + pw, base - 12.0f);
+            g.strokePath (foot, PathStrokeType (1.2f));
+            g.drawLine (x, base - 22.0f, x + pw, base - 22.0f, 1.0f);   // the mouth
+            if (flue < 0.5f) g.fillRect (x - 2.0f, top - 4.0f, pw + 4.0f, 4.0f);
+            label (g, feet[i], { x + pw + 4.0f, base - 12.0f, 20.0f, 12.0f }, Justification::centredLeft, col::mid, mono (9.0f));
+        }
+    };
+    noise.drawGlyph = [this] (Graphics& g, Rectangle<float> r)
+    {
+        // escapement ticks scrolling past, tick and tock at two heights; bellows breath underneath
+        const float rate = proc.param ("tickrate"), clk = proc.param ("clock"), bel = proc.param ("bellows"), amb = proc.param ("ambience");
+        const float secs = 3.0f, x0 = 12.0f, x1 = r.getRight() - 12.0f;
+        g.setColour (col::faint); g.drawHorizontalLine (50, x0, x1); g.drawHorizontalLine (100, x0, x1);
+        const float offset = std::fmod (time * rate, 1.0f);
+        for (int k = -1; k < (int) (secs * rate) + 2; ++k)
+        {
+            const float tt = ((float) k + 1.0f - offset) / rate, x = x0 + (x1 - x0) * tt / secs;
+            if (x < x0 || x > x1) continue;
+            g.setColour (col::ink.withAlpha (0.2f + 0.8f * clk));
+            g.drawLine (x, 50.0f, x, 50.0f - 30.0f, 1.3f);
+            const float x2 = x + (x1 - x0) * 0.5f / rate / secs;
+            if (x2 < x1) g.drawLine (x2, 50.0f, x2, 50.0f - 20.0f, 1.0f);
+        }
+        Path br;
+        for (int i = 0; i <= 100; ++i)
+        {
+            const float u = (float) i / 100.0f, x = x0 + (x1 - x0) * u;
+            const float a = 14.0f * bel * (0.55f + 0.45f * std::sin ((time * 0.22f + u * 0.66f) * MathConstants<float>::twoPi)) + 3.0f * amb;
+            const Point<float> q (x, 100.0f - a * (0.6f + 0.4f * std::sin (u * 190.0f + time * 7.0f)));
+            if (i == 0) br.startNewSubPath (q); else br.lineTo (q);
+        }
+        g.setColour (col::ink.withAlpha (0.3f + 0.7f * jmax (bel, amb))); g.strokePath (br, PathStrokeType (1.1f));
+        label (g, "escapement", { x1 - 80.0f, 4.0f, 80.0f, 12.0f }, Justification::centredRight, col::mid, mono (9.0f));
+        label (g, "bellows", { x1 - 80.0f, 106.0f, 80.0f, 12.0f }, Justification::centredRight, col::mid, mono (9.0f));
+    };
+    room.drawGlyph = [this] (Graphics& g, Rectangle<float> r)
+    {
+        // echogram: the space's early reflections, its decay, and the gallery echo's repeats
+        static const float ms[4][6] = { { 7, 11, 17, 23, 31, 41 }, { 3, 5, 8, 12, 16, 21 }, { 13, 21, 29, 43, 57, 71 }, { 23, 37, 53, 71, 97, 127 } };
+        static const float gn[4][6] = { { .5f, .4f, .35f, .3f, .22f, .15f }, { .5f, .45f, .4f, .3f, .25f, .18f }, { .45f, .38f, .33f, .28f, .22f, .18f }, { .4f, .33f, .3f, .26f, .2f, .16f } };
+        static const float t60s[5] = { 3.5f, 0.9f, 0.5f, 2.6f, 5.5f };
+        const int sp = jlimit (0, 4, roundToInt (proc.param ("space")));
+        const float mix = proc.param ("revmix"), decay = proc.param ("revdecay"), echo = proc.param ("echo"), et = proc.param ("echotime");
+        const float t60 = sp == 0 ? decay : t60s[sp] * decay / 3.5f, span = 1600.0f;   // ms shown
+        const float x0 = 12.0f, x1 = r.getRight() - 12.0f, base = 112.0f;
+        auto X = [&] (float tms) { return x0 + (x1 - x0) * std::sqrt (jmax (0.0f, tms) / span); };   // square-root time axis
+        g.setColour (col::faint); g.drawHorizontalLine ((int) base, x0, x1);
+        g.setColour (col::text); g.drawLine (x0, base, x0, base - 90.0f, 1.5f);   // the direct sound
+        if (sp > 0)
+            for (int k = 0; k < 6; ++k) { g.setColour (col::ink.withAlpha (0.9f)); g.drawLine (X (ms[sp - 1][k]), base, X (ms[sp - 1][k]), base - 80.0f * gn[sp - 1][k], 1.2f); }
+        Path env;
+        for (int i = 0; i <= 120; ++i)
+        {
+            const float tms = span * (float) i / 120.0f, a = 70.0f * mix * std::pow (10.0f, -3.0f * tms / (t60 * 1000.0f));
+            if (i == 0) env.startNewSubPath (X (tms), base - a); else env.lineTo (X (tms), base - a);
+        }
+        g.setColour (col::ink.withAlpha (0.8f)); g.strokePath (env, PathStrokeType (1.2f));
+        for (int k = 1; k <= 4 && echo > 0.01f; ++k)
+        {
+            const float tms = et * (float) k;
+            if (tms > span) break;
+            g.setColour (col::mid); g.drawLine (X (tms), base, X (tms), base - 60.0f * echo * std::pow (0.38f, (float) (k - 1)), 2.0f);
+        }
+        label (g, "0", { x0, base + 2.0f, 20.0f, 12.0f }, Justification::centredLeft, col::mid, mono (9.0f));
+        label (g, "0.1", { X (100.0f) - 15.0f, base + 2.0f, 30.0f, 12.0f }, Justification::centred, col::mid, mono (9.0f));
+        label (g, "0.4", { X (400.0f) - 15.0f, base + 2.0f, 30.0f, 12.0f }, Justification::centred, col::mid, mono (9.0f));
+        label (g, "1.6 s", { x1 - 40.0f, base + 2.0f, 40.0f, 12.0f }, Justification::centredRight, col::mid, mono (9.0f));
+    };
+
     // drawings respond to dragging
     auto xy = [this] (const char* xId, const char* yId, float x0, float x1, Rectangle<float> area)
     {
@@ -978,10 +1180,16 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
     rail.onGlyph    = xy ("moisture", "pressure", 0.0f, 1.0f, glyphBox);
     spindle.onGlyph = xy ("driftrate", "drift", 0.02f, 4.0f, glyphBox);
     casing.onGlyph  = xy ("thickness", "case", 0.0f, 1.0f, glyphBox);
+    jacks.onGlyph   = xy ("pluckpos", "quill", 0.04f, 0.5f, glyphBox);
+    comb.onGlyph    = xy ("tinehard", "comblvl", 0.0f, 1.0f, glyphBox);
+    pipes.onGlyph   = xy ("pipereg", "pipeflue", 0.0f, 2.0f, glyphBox);
+    noise.onGlyph   = xy ("tickrate", "clock", 0.5f, 8.0f, glyphBox);
+    room.onGlyph    = xy ("echotime", "echo", 40.0f, 1500.0f, glyphBox);
 
     setWantsKeyboardFocus (false);
     for (Component* c : { (Component*) &content, (Component*) &header, (Component*) &glass, (Component*) &body,
-                          (Component*) &rail, (Component*) &spindle, (Component*) &barrels, (Component*) &ark, (Component*) &casing })
+                          (Component*) &rail, (Component*) &spindle, (Component*) &barrels, (Component*) &ark, (Component*) &casing,
+                          (Component*) &jacks, (Component*) &comb, (Component*) &pipes, (Component*) &noise, (Component*) &room })
     {
         c->setWantsKeyboardFocus (false);
         c->setMouseClickGrabsKeyboardFocus (false);
@@ -1015,11 +1223,24 @@ void HyaloEditor::resized()
     body.setBounds (top);
     r.removeFromTop (12);
     const int w = (r.getWidth() - 48) / 5;
+    auto r2 = r;
     for (Module* m : { &rail, &spindle, &barrels, &ark, &casing })
     {
         m->setBounds (r.removeFromLeft (w));
         r.removeFromLeft (12);
     }
+    for (Module* m : { &jacks, &comb, &pipes, &noise, &room })
+    {
+        m->setBounds (r2.removeFromLeft (w));
+        r2.removeFromLeft (12);
+    }
+    showPage (header.page);
+}
+
+void HyaloEditor::showPage (int pg)
+{
+    for (Module* m : { &rail, &spindle, &barrels, &ark, &casing }) m->setVisible (pg == 0);
+    for (Module* m : { &jacks, &comb, &pipes, &noise, &room })   m->setVisible (pg == 1);
 }
 
 void HyaloEditor::timerCallback()
@@ -1033,6 +1254,11 @@ void HyaloEditor::timerCallback()
     rail.repaint();
     body.repaint();
     casing.repaint();
+    jacks.repaint();
+    comb.repaint();
+    pipes.repaint();
+    noise.repaint();
+    room.repaint();
     if (barrels.segmented != nullptr && barrels.segmented->selected != roundToInt (proc.param ("seqmode")))
         barrels.segmented->selected = roundToInt (proc.param ("seqmode"));
     const bool strict = proc.param ("strict") > 0.5f;

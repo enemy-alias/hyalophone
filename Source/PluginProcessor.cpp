@@ -23,6 +23,28 @@ const std::vector<ParamDef>& HyaloProcessor::paramDefs()
         { "chexp",      "Chladni Exponent",   "Chladni Exponent",     1.4f,  2.4f,  1.9f,  -1.0f,  "",   false },
         { "vowel",      "Vowel",              "Vowel",               -1.0f,  1.0f,  0.0f,  -1.0f,  "",   false },
         { "swell",      "Swell Ratio",        "Swell Ratio",          2.0f,  9.0f,  5.0f,  -1.0f,  "",   false },
+        { "glasslvl",   "Glass Level",        "Glass Level",          0.0f,  1.0f,  1.0f,  -1.0f,  "",   false },
+        { "jacklvl",    "Jack Level",         "Jacks",                0.0f,  1.0f,  0.0f,  -1.0f,  "",   false },
+        { "pluckpos",   "Pluck Position",     "Pluck Position",       0.04f, 0.5f,  0.13f, -1.0f,  "",   false },
+        { "quill",      "Quill Hardness",     "Quill",                0.0f,  1.0f,  0.6f,  -1.0f,  "",   false },
+        { "buff",       "Buff Stop",          "Buff Stop",            0.0f,  1.0f,  0.0f,  -1.0f,  "",   false },
+        { "comblvl",    "Comb Level",         "Comb",                 0.0f,  1.0f,  0.0f,  -1.0f,  "",   false },
+        { "tinehard",   "Tine Hardness",      "Tine Hardness",        0.0f,  1.0f,  0.5f,  -1.0f,  "",   false },
+        { "tinedecay",  "Tine Decay",         "Tine Decay",           0.3f, 10.0f,  3.0f,   2.0f,  "s",  false },
+        { "pipelvl",    "Pipe Level",         "Pipes",                0.0f,  1.0f,  0.0f,  -1.0f,  "",   false },
+        { "pipereg",    "Pipe Register",      "Pipe Register",        0.0f,  2.0f,  1.0f,  -1.0f,  "",   false },
+        { "pipeflue",   "Pipe Flue",          "Pipe Flue",            0.0f,  1.0f,  0.5f,  -1.0f,  "",   false },
+        { "chiff",      "Chiff",              "Chiff",                0.0f,  1.0f,  0.4f,  -1.0f,  "",   false },
+        { "pedal",      "Pedal",              "Pedal 16ft",           0.0f,  1.0f,  0.0f,  -1.0f,  "",   false },
+        { "keynoise",   "Key Noise",          "Key Noise",            0.0f,  1.0f,  0.0f,  -1.0f,  "",   false },
+        { "space",      "Space",              "Space",                0.0f,  4.0f,  0.0f,  -1.0f,  "",   true  },
+        { "echo",       "Echo",               "Echo",                 0.0f,  1.0f,  0.0f,  -1.0f,  "",   true  },
+        { "echotime",   "Echo Time",          "Echo Time",           40.0f,1500.0f, 380.0f, 300.0f, "ms", true  },
+        { "clock",      "Clockwork",          "Clockwork",            0.0f,  1.0f,  0.0f,  -1.0f,  "",   true  },
+        { "tickrate",   "Tick Rate",          "Tick Rate",            0.5f,  8.0f,  2.0f,   2.0f,  "Hz", true  },
+        { "bellows",    "Bellows",            "Bellows",              0.0f,  1.0f,  0.0f,  -1.0f,  "",   true  },
+        { "ambience",   "Ambience",           "Ambience",             0.0f,  1.0f,  0.0f,  -1.0f,  "",   true  },
+        { "pedalnoise", "Pedal Noise",        "Pedal Noise",          0.0f,  1.0f,  0.0f,  -1.0f,  "",   true  },
         { "barrels",    "",                   "Barrels",              0.0f,  1.0f,  0.0f,  -1.0f,  "",   false },
         { "seqmode",    "",                   "Barrels or Dice",      0.0f,  1.0f,  0.0f,  -1.0f,  "",   false },
         { "chance",     "",                   "Chance",               0.0f,  1.0f,  0.3f,  -1.0f,  "",   false },
@@ -58,7 +80,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout HyaloProcessor::createLayout
     {
         const juce::String pid (d.id);
         const bool stepped = pid == "temper" || pid == "homekey" || pid == "barrels" || pid == "seqmode" || pid == "every"
-                          || pid == "gradus" || pid == "arkon" || pid == "strict" || pid == "syllable";
+                          || pid == "gradus" || pid == "arkon" || pid == "strict" || pid == "syllable" || pid == "space";
         juce::NormalisableRange<float> range (d.min, d.max, stepped ? 1.0f : 0.0f);
         if (d.skewCentre > 0.0f)
             range.setSkewForCentre (d.skewCentre);
@@ -118,13 +140,15 @@ HyaloProcessor::HyaloProcessor()
     const auto dp = mech::defaultPins();
     for (size_t i = 0; i < pins.size(); ++i) pins[i].store (dp[i]);
     setArkText (getArkText());
+    apvts.addParameterListener ("strict", this);
 
     setCurrentProgram (0);
 
     fx.reset (createFxDSP());
     fx->buildUserInterface (&fxUI);
+    sustainZone = fxUI.get ("Sustain Pedal");
     for (const auto& d : paramDefs())
-        if (d.fx)
+        if (d.fx && *d.faustLabel != 0)
             if (auto* z = fxUI.get (d.faustLabel))
                 fxLinks.push_back ({ z, apvts.getRawParameterValue (d.id) });
 }
@@ -236,6 +260,7 @@ void HyaloProcessor::handleMidi (const juce::MidiMessage& m)
         else if (cc == 64)
         {
             sustainDown = val >= 0.5f;
+            if (sustainZone != nullptr) *sustainZone = sustainDown ? 1.0f : 0.0f;
             if (! sustainDown)
                 for (auto& v : voices)
                     if (v.sustained) releaseVoice (v);
@@ -371,28 +396,58 @@ void HyaloProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
 // Factory presets: the sections of the tour and range recordings.
 namespace
 {
-    struct Preset { const char* name; std::vector<std::pair<const char*, float>> values; };
+    struct Preset { const char* folder; const char* name; std::vector<std::pair<const char*, float>> values; };
 
     const std::vector<Preset>& presets()
     {
         static const std::vector<Preset> list = {
-            { "Wet rim",            {} },
-            { "Mercury bloom",      { { "morph", 1.0f }, { "grit", 0.85f } } },
-            { "Spring choir",       { { "morph", 2.0f }, { "resonance", 0.9f }, { "drift", 0.6f } } },
-            { "Free reed, vowels",  { { "morph", 3.0f }, { "drift", 0.7f }, { "driftrate", 1.2f } } },
-            { "Clockwork",          { { "morph", 1.5f }, { "resonance", 0.95f }, { "drift", 1.0f }, { "driftrate", 0.8f }, { "grit", 0.6f }, { "pressure", 0.7f } } },
-            { "Chladni glass",      { { "resonance", 0.7f }, { "drift", 0.3f }, { "grit", 0.35f }, { "pressure", 0.6f }, { "chladni", 0.75f } } },
-            { "Meantone reed",      { { "temper", 3.0f }, { "morph", 3.0f }, { "drift", 0.4f }, { "driftrate", 0.6f }, { "pressure", 0.7f } } },
-            { "Dry chalk",          { { "morph", 0.2f }, { "grit", 1.0f }, { "moisture", 0.0f }, { "pressure", 0.95f }, { "bowspeed", 0.3f }, { "resonance", 0.4f }, { "drift", 0.1f } } },
-            { "Whisper",            { { "pressure", 0.22f }, { "moisture", 1.0f }, { "grit", 0.05f }, { "resonance", 0.8f }, { "drift", 0.2f }, { "attack", 1.5f }, { "release", 3.0f } } },
-            { "Spring edge",        { { "morph", 2.0f }, { "resonance", 0.98f }, { "drift", 1.0f }, { "driftrate", 2.5f }, { "grit", 0.7f }, { "pressure", 0.75f }, { "bray", 0.8f } } },
-            { "Bell organ",         { { "temper", 3.0f }, { "chladni", 1.0f }, { "chexp", 2.4f }, { "morph", 2.7f }, { "pressure", 0.7f }, { "resonance", 0.75f }, { "drift", 0.3f } } },
-            { "Struck glass",       { { "chladni", 0.6f }, { "morph", 0.5f }, { "attack", 0.001f }, { "release", 0.25f }, { "bowspeed", 1.0f }, { "pressure", 0.9f }, { "grit", 0.8f }, { "resonance", 0.85f } } },
-            { "Third sound",        { { "third", 1.0f }, { "grit", 0.1f }, { "drift", 0.0f }, { "resonance", 0.5f } } },
-            { "Componium",          { { "barrels", 1.0f }, { "chance", 0.4f }, { "every", 2.0f }, { "bdepth", 0.7f }, { "drift", 0.3f }, { "resonance", 0.7f } } },
-            { "Dice game",          { { "barrels", 1.0f }, { "seqmode", 1.0f }, { "every", 1.0f }, { "bdepth", 0.8f }, { "gradus", 8.0f }, { "chladni", 0.3f } } },
-            { "Ave maris stella",   { { "arkon", 1.0f }, { "morph", 3.0f }, { "arkdepth", 0.8f }, { "syllable", 1.0f }, { "drift", 0.2f }, { "pressure", 0.6f } } },
-            { "Barrels and Ark",    { { "barrels", 1.0f }, { "arkon", 1.0f }, { "every", 4.0f }, { "bdepth", 0.5f }, { "arkdepth", 0.5f }, { "morph", 0.4f }, { "resonance", 0.75f } } },
+            { "Glass", "Glass, wet rim", {} },
+            { "Glass", "Glass, Chladni figure", { { "resonance", 0.7f }, { "drift", 0.3f }, { "grit", 0.35f }, { "pressure", 0.6f }, { "chladni", 0.75f } } },
+            { "Glass", "Glass, whisper", { { "pressure", 0.22f }, { "moisture", 1.0f }, { "grit", 0.05f }, { "resonance", 0.8f }, { "drift", 0.2f }, { "attack", 1.5f }, { "release", 3.0f } } },
+            { "Glass", "Glass, dry chalk", { { "morph", 0.2f }, { "grit", 1.0f }, { "moisture", 0.0f }, { "pressure", 0.95f }, { "bowspeed", 0.3f }, { "resonance", 0.4f }, { "drift", 0.1f } } },
+            { "Glass", "Glass, struck", { { "chladni", 0.6f }, { "morph", 0.5f }, { "attack", 0.001f }, { "release", 0.25f }, { "bowspeed", 1.0f }, { "pressure", 0.9f }, { "grit", 0.8f }, { "resonance", 0.85f } } },
+            { "Glass", "Glass, third sound", { { "third", 1.0f }, { "grit", 0.1f }, { "drift", 0.0f }, { "resonance", 0.5f } } },
+            { "Glass", "Glass, in the nave", { { "space", 4.0f }, { "revmix", 0.55f }, { "drift", 0.2f }, { "pressure", 0.6f } } },
+            { "Bodies", "Mercury, bloom", { { "morph", 1.0f }, { "grit", 0.85f } } },
+            { "Bodies", "Mercury to spring, drifting", { { "morph", 1.5f }, { "resonance", 0.95f }, { "drift", 1.0f }, { "driftrate", 0.8f }, { "grit", 0.6f }, { "pressure", 0.7f } } },
+            { "Bodies", "Spring, choir", { { "morph", 2.0f }, { "resonance", 0.9f }, { "drift", 0.6f } } },
+            { "Bodies", "Spring, at the edge", { { "morph", 2.0f }, { "resonance", 0.98f }, { "drift", 1.0f }, { "driftrate", 2.5f }, { "grit", 0.7f }, { "pressure", 0.75f }, { "bray", 0.8f } } },
+            { "Bodies", "Free reed, vowels", { { "morph", 3.0f }, { "drift", 0.7f }, { "driftrate", 1.2f } } },
+            { "Bodies", "Free reed, meantone", { { "temper", 3.0f }, { "morph", 3.0f }, { "drift", 0.4f }, { "driftrate", 0.6f }, { "pressure", 0.7f } } },
+            { "Bodies", "Free reed, bell figures", { { "temper", 3.0f }, { "chladni", 1.0f }, { "chexp", 2.4f }, { "morph", 2.7f }, { "pressure", 0.7f }, { "resonance", 0.75f }, { "drift", 0.3f } } },
+            { "Mechanisms", "Componium, two barrels", { { "barrels", 1.0f }, { "chance", 0.4f }, { "every", 2.0f }, { "bdepth", 0.7f }, { "drift", 0.3f }, { "resonance", 0.7f } } },
+            { "Mechanisms", "Componium, pinned comb", { { "comblvl", 0.8f }, { "glasslvl", 0.4f }, { "barrels", 1.0f }, { "chance", 0.5f }, { "every", 1.0f }, { "bdepth", 0.6f } } },
+            { "Mechanisms", "Dice game, gradus 8", { { "barrels", 1.0f }, { "seqmode", 1.0f }, { "every", 1.0f }, { "bdepth", 0.8f }, { "gradus", 8.0f }, { "chladni", 0.3f } } },
+            { "Mechanisms", "Ark, Ave maris stella", { { "arkon", 1.0f }, { "morph", 3.0f }, { "arkdepth", 0.8f }, { "syllable", 1.0f }, { "drift", 0.2f }, { "pressure", 0.6f } } },
+            { "Mechanisms", "Ark over barrels", { { "barrels", 1.0f }, { "arkon", 1.0f }, { "every", 4.0f }, { "bdepth", 0.5f }, { "arkdepth", 0.5f }, { "morph", 0.4f }, { "resonance", 0.75f } } },
+            { "Stops", "Jack, quill", { { "glasslvl", 0.0f }, { "jacklvl", 1.0f }, { "quill", 0.8f }, { "pluckpos", 0.12f }, { "space", 1.0f }, { "revmix", 0.2f }, { "keynoise", 0.4f } } },
+            { "Stops", "Jack, buff stop", { { "glasslvl", 0.0f }, { "jacklvl", 1.0f }, { "buff", 0.85f }, { "quill", 0.4f }, { "pluckpos", 0.2f }, { "space", 2.0f }, { "revmix", 0.25f } } },
+            { "Stops", "Jack, felt", { { "glasslvl", 0.0f }, { "jacklvl", 0.9f }, { "buff", 1.0f }, { "quill", 0.1f }, { "keynoise", 0.7f }, { "pedalnoise", 0.8f }, { "space", 1.0f } } },
+            { "Stops", "Jack over glass", { { "jacklvl", 0.7f }, { "quill", 0.7f }, { "glasslvl", 0.8f } } },
+            { "Stops", "Comb, serinette", { { "glasslvl", 0.0f }, { "comblvl", 1.0f }, { "tinehard", 0.7f }, { "tinedecay", 4.0f }, { "space", 2.0f }, { "clock", 0.3f }, { "tickrate", 3.0f } } },
+            { "Stops", "Comb, long decay", { { "glasslvl", 0.0f }, { "comblvl", 1.0f }, { "tinedecay", 10.0f }, { "tinehard", 1.0f }, { "echo", 0.4f }, { "echotime", 560.0f } } },
+            { "Stops", "Pipe, stopped 8ft", { { "glasslvl", 0.0f }, { "pipelvl", 1.0f }, { "pipeflue", 0.0f }, { "chiff", 0.8f }, { "space", 1.0f }, { "revmix", 0.3f } } },
+            { "Stops", "Pipe, open 8ft", { { "glasslvl", 0.0f }, { "pipelvl", 1.0f }, { "pipeflue", 0.9f }, { "chiff", 0.6f }, { "space", 3.0f }, { "revmix", 0.5f } } },
+            { "Stops", "Pipe, pedal 16ft", { { "glasslvl", 0.4f }, { "pipelvl", 0.25f }, { "pedal", 1.0f }, { "pipeflue", 0.3f }, { "space", 3.0f }, { "revmix", 0.45f } } },
+            { "Stops", "Pipe, bellows", { { "glasslvl", 0.0f }, { "pipelvl", 0.9f }, { "bellows", 0.6f }, { "chiff", 0.7f }, { "pipeflue", 0.6f }, { "space", 3.0f }, { "keynoise", 0.3f } } },
+            { "Stops", "Pipe 16ft under glass", { { "pipelvl", 0.5f }, { "pipereg", 0.0f }, { "pipeflue", 0.2f }, { "space", 4.0f }, { "revmix", 0.5f } } },
+            { "Stops", "Consort, glass jack comb", { { "jacklvl", 0.5f }, { "comblvl", 0.4f }, { "glasslvl", 0.6f }, { "space", 1.0f }, { "revmix", 0.3f } } },
+            { "Rooms", "Room, cabinet", { { "space", 2.0f }, { "revmix", 0.35f }, { "keynoise", 0.6f }, { "clock", 0.4f }, { "comblvl", 0.3f }, { "morph", 1.2f } } },
+            { "Rooms", "Room, workshop", { { "keynoise", 0.8f }, { "clock", 0.7f }, { "tickrate", 4.0f }, { "bellows", 0.5f }, { "ambience", 0.5f }, { "glasslvl", 0.7f }, { "grit", 0.7f } } },
+            { "Rooms", "Room, whispering gallery", { { "echo", 0.5f }, { "echotime", 620.0f }, { "space", 4.0f }, { "revmix", 0.4f }, { "morph", 0.3f } } },
+            { "Extremes", "Extreme, shattering", { { "grit", 1.0f }, { "pressure", 1.0f }, { "moisture", 0.0f }, { "bowspeed", 1.0f }, { "resonance", 0.98f }, { "bray", 1.0f }, { "case", 1.0f }, { "drift", 1.0f }, { "driftrate", 4.0f } } },
+            { "Extremes", "Extreme, drowned glass", { { "moisture", 1.0f }, { "pressure", 0.15f }, { "resonance", 0.98f }, { "revmix", 0.8f }, { "revdecay", 12.0f }, { "space", 4.0f }, { "release", 8.0f } } },
+            { "Extremes", "Extreme, mercury storm", { { "morph", 1.0f }, { "grit", 1.0f }, { "drift", 1.0f }, { "driftrate", 4.0f }, { "resonance", 0.95f }, { "chladni", 1.0f } } },
+            { "Extremes", "Extreme, rusted spring", { { "morph", 2.0f }, { "grit", 1.0f }, { "bray", 1.0f }, { "resonance", 0.98f }, { "bowspeed", 0.1f }, { "pressure", 1.0f } } },
+            { "Extremes", "Extreme, overblown reed", { { "morph", 3.0f }, { "pressure", 1.0f }, { "grit", 0.9f }, { "resonance", 0.98f }, { "vowel", 1.0f } } },
+            { "Extremes", "Extreme, inharmonic bells", { { "chladni", 1.0f }, { "chexp", 2.4f }, { "morph", 0.4f }, { "thickness", 1.0f }, { "resonance", 0.9f }, { "swell", 7.0f }, { "temper", 3.0f } } },
+            { "Extremes", "Extreme, third sound held", { { "third", 1.0f }, { "chladni", 0.6f }, { "resonance", 0.9f }, { "drift", 0.6f }, { "temper", 0.0f } } },
+            { "Extremes", "Extreme, clockwork runaway", { { "barrels", 1.0f }, { "every", 1.0f }, { "chance", 1.0f }, { "bdepth", 1.0f }, { "driftrate", 4.0f }, { "drift", 1.0f }, { "clock", 0.6f }, { "tickrate", 8.0f } } },
+            { "Extremes", "Extreme, dice storm", { { "barrels", 1.0f }, { "seqmode", 1.0f }, { "every", 1.0f }, { "bdepth", 1.0f }, { "gradus", 12.0f }, { "grit", 0.6f } } },
+            { "Extremes", "Extreme, glacial", { { "attack", 4.0f }, { "release", 8.0f }, { "pressure", 0.4f }, { "moisture", 0.9f }, { "resonance", 0.9f }, { "revmix", 0.7f }, { "revdecay", 10.0f }, { "space", 4.0f } } },
+            { "Extremes", "Extreme, dead room", { { "revmix", 0.0f }, { "case", 1.0f }, { "bray", 0.8f }, { "resonance", 0.3f }, { "grit", 0.6f } } },
+            { "Extremes", "Extreme, subharmonic growl", { { "grit", 1.0f }, { "pressure", 0.95f }, { "bowspeed", 0.15f }, { "morph", 0.6f }, { "resonance", 0.85f } } },
+            { "Extremes", "Extreme, every stop drawn", { { "jacklvl", 0.6f }, { "comblvl", 0.6f }, { "pipelvl", 0.5f }, { "keynoise", 0.5f }, { "barrels", 1.0f }, { "arkon", 1.0f }, { "space", 3.0f }, { "revmix", 0.45f }, { "clock", 0.3f } } },
         };
         return list;
     }
@@ -406,12 +461,20 @@ namespace
             { "chladni", 0.0f }, { "chexp", 1.9f }, { "temper", 1.0f }, { "homekey", 0.0f }, { "third", 0.3f },
             { "revmix", 0.3f }, { "revdecay", 3.5f }, { "vowel", 0.0f }, { "swell", 5.0f }, { "barrels", 0.0f }, { "seqmode", 0.0f },
             { "chance", 0.3f }, { "every", 2.0f }, { "gradus", 6.0f }, { "bdepth", 0.6f }, { "arkon", 0.0f }, { "strict", 1.0f },
-            { "syllable", 1.0f }, { "arkdepth", 0.6f } };
+            { "syllable", 1.0f }, { "arkdepth", 0.6f }, { "glasslvl", 1.0f }, { "jacklvl", 0.0f }, { "pluckpos", 0.13f }, { "quill", 0.6f },
+            { "buff", 0.0f }, { "comblvl", 0.0f }, { "tinehard", 0.5f }, { "tinedecay", 3.0f }, { "pipelvl", 0.0f }, { "pipereg", 1.0f },
+            { "pipeflue", 0.5f }, { "chiff", 0.4f }, { "pedal", 0.0f }, { "keynoise", 0.0f }, { "space", 0.0f }, { "echo", 0.0f },
+            { "echotime", 380.0f }, { "clock", 0.0f }, { "tickrate", 2.0f }, { "bellows", 0.0f }, { "ambience", 0.0f }, { "pedalnoise", 0.0f } };
         return base;
     }
 }
 
 int HyaloProcessor::getNumPrograms() { return (int) presets().size(); }
+
+juce::String HyaloProcessor::getProgramFolder (int i)
+{
+    return juce::isPositiveAndBelow (i, (int) presets().size()) ? juce::String (presets()[(size_t) i].folder) : juce::String();
+}
 
 const juce::String HyaloProcessor::getProgramName (int i)
 {

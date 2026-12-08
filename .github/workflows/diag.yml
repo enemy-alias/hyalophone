@@ -1,0 +1,23 @@
+name: diag
+on:
+  push:
+    paths: [ "tests/**", "dsp/**", ".github/workflows/diag.yml" ]
+jobs:
+  diag:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install faust
+      - name: variants
+        run: |
+          for ftz in 0 1 2; do
+            mkdir -p g$ftz
+            faust -lang cpp -ftz $ftz -cn HyaloVoice -scn FaustBase -a Source/arch.cpp -o g$ftz/HyaloVoice.h dsp/hyalophone.dsp
+            faust -lang cpp -ftz $ftz -cn HyaloFx -scn FaustBase -a Source/arch.cpp -o g$ftz/HyaloFx.h dsp/fx.dsp
+            for opt in -O0 -O3; do
+              clang++ $opt -std=c++17 -Ig$ftz -ISource tests/diag.cpp -o d && echo "ftz $ftz $opt: $(./d)"
+            done
+          done
+          faust -lang cpp -double -cn HyaloVoice -scn FaustBase -a Source/arch.cpp -o g0/HyaloVoice.h dsp/hyalophone.dsp
+          faust -lang cpp -double -cn HyaloFx -scn FaustBase -a Source/arch.cpp -o g0/HyaloFx.h dsp/fx.dsp
+          clang++ -O3 -std=c++17 -Ig0 -ISource tests/diag.cpp -o d && echo "double -O3: $(./d)"

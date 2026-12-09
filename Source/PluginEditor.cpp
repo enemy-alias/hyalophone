@@ -1672,6 +1672,8 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
         const int sp = jlimit (0, 5, roundToInt (proc.param ("space"))), et = jlimit (0, 3, roundToInt (proc.param ("echotype")));
         const float mix = proc.param ("revmix"), decay = proc.param ("revdecay"), echo = proc.param ("echo"), etime = proc.param ("echotime");
         const float t60 = sp == 0 ? decay : t60s[sp] * decay / 3.5f, span = 2000.0f;
+        // Sabine's reverberation time: the decay to one millionth of the sound's energy (-60 dB)
+        label (g, "RT60 " + String (t60, 1) + " s", { r.getRight() - 90.0f, 4.0f, 80.0f, 11.0f }, Justification::centredRight, gk::text (), sans (8.5f));
         const float x0 = 12.0f, x1 = r.getRight() - 12.0f, base = 86.0f;
         auto X = [&] (float tms) { return x0 + (x1 - x0) * std::sqrt (jmax (0.0f, tms) / span); };   // square-root time axis
         g.setColour (gk::faint ()); g.drawHorizontalLine ((int) base, x0, x1);
@@ -1794,7 +1796,10 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
             if (fifth) { g.setColour (gk::mid ().withAlpha (0.6f)); g.drawLine (X ((float) h * 1.5f), base, X ((float) h * 1.5f), base - tall * 0.5f, 1.0f); }
         }
         label (g, String (k[jlimit (0, 11, nn)]) + String (oc) + (fifth ? " and " + String (k[(nn + 7) % 12]) : String()), { x0, 6.0f, 120.0f, 16.0f }, Justification::centredLeft, gk::text (), sans (12.0f));
-        label (g, "Harmonics 1 to 16", { x0, base + 4.0f, 120.0f, 12.0f }, Justification::centredLeft, gk::mid (), sans (8.5f));
+        // the series named as intervals above the bourdon: the ratios of harmonics 2 to 8 to their octave
+        static const char* iv[8] = { "1/1", "2/1", "3/2", "2/1", "5/4", "3/2", "7/4", "2/1" };
+        for (int h = 1; h <= 4; ++h)
+            label (g, iv[h - 1], { X ((float) h) - 14.0f, base + 3.0f, 28.0f, 10.0f }, Justification::centred, h == 1 ? gk::text () : gk::mid (), sans (8.0f));
     };
     search.drawGlyph = [this] (Graphics& g, Rectangle<float> r)
     {

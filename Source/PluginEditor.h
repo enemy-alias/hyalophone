@@ -6,13 +6,13 @@
 
 namespace hy
 {
-    // Werner's Nomenclature of Colours (Syme, 1814): a Reddish Black (21) case, French Grey (11)
+    // Werner's Nomenclature of Colours (Syme, 1814): a Pitch or Brownish Black (20) case, the dark wood of the period's cases, French Grey (11)
     // panels, the figures under Olive Green (59) glass drawn in Greenish White (6), lettering in Ink
     // Black (22). Sections in Cochineal Red (95), Brownish Orange (79) and Scarlet Red (84); what is
     // selected in Arterial Blood Red (87).
     namespace col
     {
-        const juce::Colour bg       { 0xff433635 };   // Reddish Black (21)
+        const juce::Colour bg       { 0xff3b3330 };   // Pitch or Brownish Black (20), deepened: dark wood
         const juce::Colour raisedHi { 0xffbebeb3 };
         const juce::Colour raisedLo { 0xffbebeb3 };   // French Grey (11)
         const juce::Colour inset    { 0xffb1b0a5 };

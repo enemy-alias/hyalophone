@@ -724,17 +724,42 @@ void BodyPanel::paint (Graphics& g)
 
     drawWell (g, chladniArea);
     updateFigure();
-    const auto cc = chladniArea.getCentre();
-    g.setColour (col::faint);
-    if (figureMat == 3)
+    // Chladni's square plate (Entdeckungen, 1787): the nodal lines where the sand collects, the zeros of
+    // cos(n pi x) cos(m pi y) - cos(m pi x) cos(n pi y), traced exactly by marching squares. The mode
+    // numbers follow the Chladni and exponent settings; a thicker plate stiffens toward fewer lines.
     {
-        g.drawRect (Rectangle<float> (cc.x - 52.0f, cc.y - 19.0f, 104.0f, 38.0f), 1.0f);
-        g.setColour (col::wMid); g.fillRect (cc.x - 58.0f, cc.y - 24.0f, 6.0f, 48.0f);   // the clamp
+        const int n = 1 + roundToInt (proc.param ("chladni") * 5.0f);
+        const int m = n + 1 + roundToInt (jlimit (0.0f, 3.0f, proc.param ("chexp") - 1.0f) * (1.0f - 0.5f * proc.param ("thickness")));
+        const auto plate = chladniArea.reduced (10.0f);
+        const int N = 72;
+        std::vector<float> z ((size_t) (N + 1) * (N + 1));
+        auto at = [&] (int i, int j) -> float& { return z[(size_t) j * (N + 1) + (size_t) i]; };
+        for (int j = 0; j <= N; ++j)
+            for (int i = 0; i <= N; ++i)
+            {
+                const float x = (float) i / (float) N, y = (float) j / (float) N, pi = MathConstants<float>::pi;
+                at (i, j) = std::cos ((float) n * pi * x) * std::cos ((float) m * pi * y) - std::cos ((float) m * pi * x) * std::cos ((float) n * pi * y);
+            }
+        Path nodal;
+        const float cw = plate.getWidth() / (float) N, ch = plate.getHeight() / (float) N;
+        auto P = [&] (int i, int j, int i2, int j2) {
+            const float a0 = at (i, j), a1 = at (i2, j2), t = a0 / (a0 - a1);
+            return Point<float> (plate.getX() + cw * ((float) i + t * (float) (i2 - i)), plate.getY() + ch * ((float) j + t * (float) (j2 - j)));
+        };
+        for (int j = 0; j < N; ++j)
+            for (int i = 0; i < N; ++i)
+            {
+                std::vector<Point<float>> pts;
+                if ((at (i, j) > 0) != (at (i + 1, j) > 0))         pts.push_back (P (i, j, i + 1, j));
+                if ((at (i + 1, j) > 0) != (at (i + 1, j + 1) > 0)) pts.push_back (P (i + 1, j, i + 1, j + 1));
+                if ((at (i, j + 1) > 0) != (at (i + 1, j + 1) > 0)) pts.push_back (P (i, j + 1, i + 1, j + 1));
+                if ((at (i, j) > 0) != (at (i, j + 1) > 0))         pts.push_back (P (i, j, i, j + 1));
+                for (size_t k = 0; k + 1 < pts.size(); k += 2) { nodal.startNewSubPath (pts[k]); nodal.lineTo (pts[k + 1]); }
+            }
+        g.setColour (col::wFaint); g.drawRect (plate, 1.0f);
+        g.setColour (col::ink); g.strokePath (nodal, PathStrokeType (1.2f, PathStrokeType::curved, PathStrokeType::rounded));
+        figureText = "Chladni plate, mode " + String (n) + ", " + String (m);
     }
-    else g.strokePath (circle (cc, 60.0f), PathStrokeType (1.0f));
-    g.setColour (col::ink.withAlpha (0.8f));
-    for (size_t i = 0; i < sand.size(); ++i)
-        g.fillEllipse (cc.x + 58.0f * sand[i].x - sandSize[i], cc.y + 58.0f * sand[i].y - sandSize[i], 2 * sandSize[i], 2 * sandSize[i]);
     label (g, figureText, { chladniArea.getX(), chladniArea.getBottom() + 4.0f, 160.0f, 14.0f }, Justification::centredLeft, col::mid, sans (9.0f));
 }
 
@@ -804,7 +829,7 @@ void Module::paint (Graphics& g)
     const bool on = isOn();
     {
         // the section's switch: an enamel stud, lit when on, sunk when off
-        auto stud = Rectangle<float> (12.0f, caption.isEmpty() ? 9.5f : 5.0f, 10.0f, 10.0f);
+        auto stud = Rectangle<float> (12.0f, 5.0f, 10.0f, 10.0f);
         const bool hot = powerParam != nullptr && isMouseOver() && powerArea.contains (getMouseXYRelative().toFloat());
         if (on)
         {
@@ -816,10 +841,8 @@ void Module::paint (Graphics& g)
             g.setColour (accent.withAlpha (hot ? 0.9f : 0.5f)); g.drawRect (stud, 1.0f);
         }
     }
-    if (caption.isEmpty())
-        label (g, title, { 28, 0, 200, 30 }, Justification::centredLeft, on ? col::text : col::mid, sans (11.0f, true));
-    else
     {
+        // every title on the same line, the maker and date (if any) beneath it
         // the maker and the date, under the name, as on an instrument's plate
         label (g, title, { 28, 2, 200, 16 }, Justification::centredLeft, on ? col::text : col::mid, sans (11.0f, true));
         label (g, caption, { 28, 17, 200, 11 }, Justification::centredLeft, col::label, ital (8.5f));
@@ -940,18 +963,21 @@ void HeaderBar::parameterChanged (const String&, float)
 
 void HeaderBar::resized()
 {
-    const int cy = 10, h = 28;
-    pageBox   = { 150, cy, 222, h };
-    presetBox = { pageBox.getRight() + 12, cy, 290, h };
+    // one row of keys, all 28 high, set 8 apart, the meter and A B Copy closing the row at the right
+    const int cy = 10, h = 28, gap = 8;
+    int x = 150;
+    auto place = [&] (int w) { Rectangle<int> b (x, cy, w, h); x += w + gap; return b; };
+    pageBox   = place (222);
+    presetBox = place (276);
     prevArrow = presetBox.withWidth (24);
     nextArrow = presetBox.withLeft (presetBox.getRight() - 24);
     starBox   = nextArrow.translated (-24, 0);
-    saveBox   = { presetBox.getRight() + 6, cy, 50, h };
-    throwBox  = { saveBox.getRight() + 6, cy, 40, h };
-    droneBox  = { throwBox.getRight() + 6, cy, 74, h };
-    meterBox  = { getWidth() - 16 - 96, cy, 96, h };
-    abBox     = { meterBox.getX() - 14 - 112, cy, 112, h };
-    tuningBox = { droneBox.getRight() + 12, cy, abBox.getX() - 12 - (droneBox.getRight() + 12), h };
+    saveBox   = place (56);
+    throwBox  = place (40);
+    droneBox  = place (80);
+    meterBox  = { getWidth() - 16 - 88, cy, 88, h };
+    abBox     = { meterBox.getX() - gap - 112, cy, 112, h };
+    tuningBox = { x, cy, abBox.getX() - gap - x, h };
     if (nameField != nullptr) nameField->setBounds (presetBox.reduced (2));
 }
 
@@ -1696,7 +1722,7 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
         {
             const float tx = std::round (x0 + (x1 - x0) * (float) k / 3.0f);
             g.setColour (gk::faint ()); g.fillRect (Rectangle<float> (tx, y1 + 2.0f, 1.0f, 3.0f));
-            label (g, String (1.5f - 0.5f * (float) k, 1) + " s", { tx - 18.0f, y1 + 5.0f, 36.0f, 11.0f }, Justification::centred, gk::mid (), sans (8.5f));
+            label (g, String (1.5f - 0.5f * (float) k, 1) + " s", { tx - 18.0f - (k == 3 ? 14.0f : 0.0f), y1 + 5.0f, 36.0f, 11.0f }, k == 3 ? Justification::centredRight : Justification::centred, gk::mid (), sans (8.5f));
         }
         Random rr ((int64) (time * jmax (1.0f, dens) * 0.5f));
         const int n = jlimit (1, 40, roundToInt (dens * 0.6f));
@@ -1781,8 +1807,8 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
         // every throw kept, placed by material (across) and by how hard it is rubbed (up); click one to go back
         const float x0 = 14.0f, x1 = r.getRight() - 14.0f, y0 = 16.0f, y1 = r.getBottom() - 22.0f;
         g.setColour (gk::faint ()); g.drawRect (Rectangle<float> (x0, y0, x1 - x0, y1 - y0), 0.8f);
-        static const char* mats[4] = { "Glass", "Mercury", "Spring", "Reed" };
-        for (int m = 0; m < 4; ++m) label (g, mats[m], { x0 + (x1 - x0) * (float) m / 3.0f - 22.0f, y1 + 4.0f, 44.0f, 12.0f }, Justification::centred, gk::mid (), sans (8.5f));
+        static const char* mats[4] = { "Armonica", "Water", "Gong", "Reed" };
+        for (int m = 0; m < 4; ++m) label (g, mats[m], { m == 0 ? x0 : m == 3 ? x1 - 44.0f : x0 + (x1 - x0) * (float) m / 3.0f - 22.0f, y1 + 4.0f, 44.0f, 12.0f }, m == 0 ? Justification::centredLeft : m == 3 ? Justification::centredRight : Justification::centred, gk::mid (), sans (8.5f));
         Path line;
         for (size_t i = 0; i < proc.history.size(); ++i)
         {

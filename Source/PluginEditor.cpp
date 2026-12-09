@@ -584,7 +584,7 @@ void BodyPanel::updateFigure()
     {
         U = [coilNodes] (double x, double y) { return std::cos (coilNodes * 0.5 * std::atan2 (y, x)); };
         inside = [] (double x, double y) { const double r = std::sqrt (x * x + y * y); return std::abs (r - 0.68) < 0.12; };
-        figureText = "Gong, " + String (coilNodes) + " nodes";
+        figureText = "Rod, " + String (coilNodes) + " nodes";
     }
     else
     {
@@ -663,10 +663,12 @@ void BodyPanel::paint (Graphics& g)
 
     const float morph = proc.param ("morph");
     const float w = (tileArea.getWidth() - 24.0f) / 4.0f;
-    static const char* names[4] = { "Armonica glass", "Water glass", "Clock gong", "Free reed" };
+    // Chladni's classes of sounding body (Die Akustik, Leipzig, 1802), each with the instrument it is taken from
+    static const char* names[4] = { "Bell", "Membrane", "Rod", "Tongue" };
+    static const char* kinds[4] = { "Armonica glass", "Water surface", "Coiled steel", "Free reed" };
     for (int i = 0; i < 4; ++i)
     {
-        auto t = Rectangle<float> (tileArea.getX() + (w + 8.0f) * (float) i, tileArea.getY(), w, 70.0f);
+        auto t = Rectangle<float> (tileArea.getX() + (w + 8.0f) * (float) i, tileArea.getY(), w, 58.0f);
         drawWell (g, t);
         const float wt = jmax (0.0f, 1.0f - std::abs (morph - (float) i)), op = jmax (0.22f, wt);
         const auto c = t.getCentre();
@@ -721,6 +723,7 @@ void BodyPanel::paint (Graphics& g)
         }
         label (g, names[i], { t.getX(), t.getBottom() + 4.0f, t.getWidth(), 14.0f }, Justification::centred,
                wt > 0.3f ? col::text : col::mid, sans (11.0f));
+        label (g, kinds[i], { t.getX(), t.getBottom() + 17.0f, t.getWidth(), 11.0f }, Justification::centred, col::label, sans (8.5f));
     }
 
     drawWell (g, chladniArea);
@@ -989,7 +992,7 @@ void HeaderBar::paint (Graphics& g)
 
     {
         drawInset (g, pageBox.toFloat());
-        static const char* pages[3] = { "Friction", "Stops", "Automata" };
+        static const char* pages[3] = { "Glasses", "Stops", "Works" };   // an instrument by its parts: what sounds, its registers, its clockwork
         const float pw = (float) (pageBox.getWidth() - 4) / 3.0f;
         for (int i = 0; i < 3; ++i)
         {
@@ -1808,7 +1811,7 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
         // every throw kept, placed by material (across) and by how hard it is rubbed (up); click one to go back
         const float x0 = 14.0f, x1 = r.getRight() - 14.0f, y0 = 16.0f, y1 = r.getBottom() - 22.0f;
         g.setColour (gk::faint ()); g.drawRect (Rectangle<float> (x0, y0, x1 - x0, y1 - y0), 0.8f);
-        static const char* mats[4] = { "Armonica", "Water", "Gong", "Reed" };
+        static const char* mats[4] = { "Bell", "Membrane", "Rod", "Tongue" };
         for (int m = 0; m < 4; ++m) label (g, mats[m], { m == 0 ? x0 : m == 3 ? x1 - 44.0f : x0 + (x1 - x0) * (float) m / 3.0f - 22.0f, y1 + 4.0f, 44.0f, 12.0f }, m == 0 ? Justification::centredLeft : m == 3 ? Justification::centredRight : Justification::centred, gk::mid (), sans (8.5f));
         Path line;
         for (size_t i = 0; i < proc.history.size(); ++i)

@@ -209,11 +209,11 @@ namespace hy
             { "quill", "Quill hardness: soft leather (0) gives a mellow pluck; hard quill (10) gives a bright, sharp pluck." },
             { "buff", "Felt mute: felt against the strings. Higher gives a shorter, muted, lute-like note." },
             { "lute", "Lute stop: plucks very close to the end of the string for a thin, nasal tone." },
-            { "comblvl", "Tine level: volume of the music box's steel tines." },
+            { "comblvl", "Level: volume of the music box's steel tines." },
             { "combstyle", "Bell level: volume of small bells struck with the tines." },
             { "tinehard", "Hardness: hardness of the pin striking the tine. Higher is brighter and more percussive." },
             { "tinedecay", "Decay: how long the tines and bells ring, from short (0) to long (10)." },
-            { "pipelvl", "Pipe level: volume of the organ flue pipes." },
+            { "pipelvl", "Level: volume of the organ flue pipes." },
             { "pipereg", "Register: octave of the pipes: 16 ft is an octave below, 8 ft at pitch, 4 ft an octave above." },
             { "pipeflue", "Pipe openness: stopped pipes at 0 (hollow, odd harmonics) to open pipes at 10 (full and bright)." },
             { "chiff", "Chiff: the breathy spit at the start of each pipe note." },
@@ -225,14 +225,14 @@ namespace hy
             { "janinst", "Percussion type: which percussion sounds, or all of them spread across the keyboard." },
             { "janmode", "Percussion trigger: struck by each key you play, or in rhythm by the Barrels (page 2)." },
             { "acttype", "Mechanism: which instrument's key and mechanism noise is heard." },
-            { "actlvl", "Key noise: volume of the key clicks and mechanism knocks on each note." },
-            { "actvar", "Key noise variation: how much each click differs from the last in pitch and level." },
+            { "actlvl", "Level: volume of the key clicks and mechanism knocks on each note." },
+            { "actvar", "Variation: how much each key click differs from the last in pitch and level." },
             { "bglvl", "Running noise: a constant hum and whirr of the mechanism, heard under the notes." },
             { "pedalnoise", "Pedal noise: the thump and damper sound when the sustain pedal (CC 64) is pressed or released." },
             { "idle", "Noise between notes: On keeps the running noise and room tone sounding when nothing is played; Off fades them out 1.5 s after the last note." },
-            { "space", "Room type: the reverb's room, from open air (no walls) to a large cathedral." },
-            { "revmix", "Reverb mix: how much reverb is heard. 0 is dry." },
-            { "revdecay", "Reverb decay: how long the reverb tail lasts, from short (0) to very long (10)." },
+            { "space", "Room type: the reverb's room, from open air (no walls) to a large cathedral. Needs Level above 0." },
+            { "revmix", "Level: how much reverb is heard. 0 is dry." },
+            { "revdecay", "Reverb decay: how long the reverb tail lasts, from short (0) to very long (10). Needs Level above 0." },
             { "echotype", "Echo type: plain repeats, or the colour of a famous echo: a whispering gallery, many fast repeats, or a dome." },
             { "echo", "Echo level: volume of the echo. 0 is off." },
             { "echodiv", "Echo sync: echo time as a note value of the project tempo. Free uses Echo time instead." },
@@ -241,19 +241,19 @@ namespace hy
             { "roomtone", "Room tone: the quiet air of an empty room, under everything." },
             { "mwidth", "Width: stereo width of the whole instrument. 0 is mono, 10 is widest." },
             { "mdepth", "Depth: distance of the whole instrument from the listener. Higher sounds further away: quieter, duller and more reverberant." },
-            { "sand", "Grain level: volume of the granular layer, cut from the instrument's own sound." },
+            { "sand", "Level: volume of the granular layer, cut from the instrument's own sound." },
             { "grainms", "Grain length: length of each grain, from short clicks (0) to long smears (10)." },
             { "density", "Grain rate: how many grains start each second. Low gives separate grains; high gives a smooth cloud." },
             { "scatter", "Spray: how far back in the last 1.5 s each grain is taken from. 0 takes every grain from the newest sound." },
             { "gpitch", "Grain pitch: transposition of the grains in semitones above the played notes." },
             { "freeze", "Freeze: holds the current sound and keeps playing grains from it." },
             { "grainsync", "Grain length sync: grain length as a note value of the project tempo. Free uses Grain length instead." },
-            { "pendamt", "Amount: how far the pendulum moves the finger and body settings. Its motion is chaotic, never repeating exactly." },
+            { "pendamt", "Level: how far the pendulum moves the finger and body settings. Its motion is chaotic, never repeating exactly." },
             { "pendrate", "Rate: speed of the pendulum's swing, from slow (0) to fast (10)." },
             { "pendsync", "Rate sync: one swing per note value of the project tempo. Free uses Rate instead." },
             { "pendlen", "Chaos: length of the lower arm. Longer makes the motion wilder and less regular." },
             { "pendswing", "Swing: how far the pendulum is pulled back when playback starts. Larger gives wilder motion." },
-            { "orramt", "Amount: how far the four planets move their settings. Each moves in a slow, regular cycle at its own speed." },
+            { "orramt", "Level: how far the four planets move their settings, each in a slow regular cycle at its own speed." },
             { "orryear", "Cycle length: time of one Earth orbit, from a few seconds (0) to four minutes (10). Used when Cycle sync is Free." },
             { "orrsync", "Cycle sync: one Earth orbit per this many bars of the project. Free uses Cycle length instead." },
             { "orrmoves", "Target: what the planets move: the tone (bowl modes, vowel, resonance, overtone), the finger, or the body." },
@@ -268,14 +268,14 @@ namespace hy
             { "chance", "Jump chance: how likely the barrels are to jump to a random step instead of the next one." },
             { "every", "Step length: how many bars each barrel step lasts." },
             { "gradus", "Overtone range: how complex the overtones the barrels choose may be. Low keeps to octaves and fifths." },
-            { "bdepth", "Amount: how far the barrel pins move the finger and body settings at each step." },
+            { "bdepth", "Level: how far the barrel pins move the finger and body settings at each step." },
             { "figures", "Arpeggiator: held keys are played as patterns in time with the project, instead of sounding directly." },
             { "latch", "Latch: the pattern keeps playing after you let go of the keys, until you play new keys." },
             { "dicebias", "Dice weight: 5 is fair dice. Lower favours rare outer sums; higher favours the common middle ones. Also used by Barrels when Step order is By dice." },
             { "tpm", "Free rotation: at 0 the barrel steps follow the bars of the project; above 0 the barrels turn at their own speed." },
             { "shift", "Step knock: a wooden knock each time the barrels move to a new step." },
             { "arkon", "Ark: the text you type shapes the tone and rhythm, one syllable at a time." },
-            { "arkdepth", "Amount: how strongly each syllable's vowel and length shape the tone." },
+            { "arkdepth", "Level: how strongly each syllable's vowel and length shape the tone." },
             { "sing", "Singing: the Ark plays a melody from the text while you hold keys: one voice, or four-part harmony." },
             { "arktable", "Melody source: plain scale steps, or Kircher's 1650 tables of four-part harmony." },
             { "florid", "Melody style: one note per syllable (plain), or with passing notes (ornamented)." },
@@ -508,21 +508,21 @@ namespace hy
         if (id == "driftrate" && off ("drift")) return "Drift is at 0";
         if (id == "swell" && off ("overlvl")) return "Overtone level is at 0";
         if ((id == "choirs" || id == "pluckpos" || id == "quill" || id == "buff" || id == "lute") && off ("jacklvl")) return "Level is at 0";
-        if ((id == "tinehard" || id == "tinedecay") && off ("comblvl") && off ("combstyle")) return "Tine level and Bell level are at 0";
-        if ((id == "pipereg" || id == "pipeflue" || id == "chiff" || id == "pipespeech" || id == "pedal") && off ("pipelvl")) return "Pipe level is at 0";
-        if (id == "bellows" && off ("pipelvl") && off ("trumpet")) return "Pipe level and Reed level are at 0";
+        if ((id == "tinehard" || id == "tinedecay") && off ("comblvl") && off ("combstyle")) return "Level and Bell level are at 0";
+        if ((id == "pipereg" || id == "pipeflue" || id == "chiff" || id == "pipespeech" || id == "pedal") && off ("pipelvl")) return "Level is at 0";
+        if (id == "bellows" && off ("pipelvl") && off ("trumpet")) return "Level and Reed level are at 0";
         if (id == "reedstop" && off ("trumpet")) return "Reed level is at 0";
         if ((id == "janinst" || id == "janmode") && off ("janissary")) return "Percussion level is at 0";
-        if ((id == "acttype" || id == "actvar") && off ("actlvl")) return "Key noise is at 0";
+        if ((id == "acttype" || id == "actvar") && off ("actlvl")) return "Level is at 0";
         if (id == "idle" && off ("bglvl") && off ("roomtone")) return "Running noise and Room tone are at 0";
-        if ((id == "space" || id == "revdecay") && off ("revmix")) return "Reverb mix is at 0";
+        if ((id == "space" || id == "revdecay") && off ("revmix")) return "Level is at 0";
         if ((id == "echotype" || id == "echodiv" || id == "echotime" || id == "echowarp") && off ("echo")) return "Echo level is at 0";
         if (id == "echotime" && v ("echodiv") > 0.5f) return "Echo sync is set to a note value";
-        if ((id == "grainms" || id == "density" || id == "scatter" || id == "gpitch" || id == "freeze" || id == "grainsync") && off ("sand")) return "Grain level is at 0";
+        if ((id == "grainms" || id == "density" || id == "scatter" || id == "gpitch" || id == "freeze" || id == "grainsync") && off ("sand")) return "Level is at 0";
         if (id == "grainms" && v ("grainsync") > 0.5f) return "Grain length sync is set to a note value";
-        if ((id == "pendrate" || id == "pendlen" || id == "pendswing" || id == "pendsync") && off ("pendamt")) return "Amount is at 0";
+        if ((id == "pendrate" || id == "pendlen" || id == "pendswing" || id == "pendsync") && off ("pendamt")) return "Level is at 0";
         if (id == "pendrate" && v ("pendsync") > 0.5f) return "Rate sync is set to a note value";
-        if ((id == "orryear" || id == "orrsync" || id == "orrmoves") && off ("orramt")) return "Amount is at 0";
+        if ((id == "orryear" || id == "orrsync" || id == "orrmoves") && off ("orramt")) return "Level is at 0";
         if (id == "orryear" && v ("orrsync") > 0.5f) return "Cycle sync is set to a note value";
         if ((id == "dronenote" || id == "droneoct" || id == "dronefifth" || id == "dronewidth" || id == "dronedepth" || id == "dronefollow") && off ("dronelvl")) return "Level is at 0";
         if (id == "dronewidth" && v ("dronefifth") < 0.5f) return "Add fifth is off";
@@ -531,7 +531,7 @@ namespace hy
         if (id == "latch" && v ("figures") < 0.5f && v ("seqmode") < 1.5f) return "Arpeggiator is off";
         if (id == "dicebias" && v ("seqmode") < 0.5f) return "Step order is In turn";
         if (id == "shift" && v ("seqmode") > 0.5f) return "Step order is By dice";
-        if ((id == "strict" || id == "florid" || id == "syllable") && off ("arkdepth") && v ("sing") < 0.5f) return "Amount is at 0 and Singing is off";
+        if ((id == "strict" || id == "florid" || id == "syllable") && off ("arkdepth") && v ("sing") < 0.5f) return "Level is at 0 and Singing is off";
         return {};
     }
 
@@ -1912,18 +1912,18 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
     fill (casing,  { { "level", "Output level" }, { "glasslvl", "Glass level" }, { "case", "Body resonance" }, { "bray", "Buzz" },
                      { "sympathy", "Sympathetic resonance" }, { "keyspread", "Key panning" }, { "eqloud", "Equal loudness" }, { "excite", "Side-chain excite" } });
     fill (jacks,   { { "jacklvl", "Level" }, { "choirs", "Strings per key" }, { "pluckpos", "Pluck position" }, { "quill", "Quill hardness" }, { "buff", "Felt mute" }, { "lute", "Lute stop" } });
-    fill (comb,    { { "comblvl", "Tine level" }, { "combstyle", "Bell level" }, { "tinehard", "Hardness" }, { "tinedecay", "Decay" } });
-    fill (pipes,   { { "pipelvl", "Pipe level" }, { "pipereg", "Register" }, { "pipeflue", "Pipe openness" }, { "chiff", "Chiff" }, { "pipespeech", "Pipe attack" },
+    fill (comb,    { { "comblvl", "Level" }, { "combstyle", "Bell level" }, { "tinehard", "Hardness" }, { "tinedecay", "Decay" } });
+    fill (pipes,   { { "pipelvl", "Level" }, { "pipereg", "Register" }, { "pipeflue", "Pipe openness" }, { "chiff", "Chiff" }, { "pipespeech", "Pipe attack" },
                      { "pedal", "Bass pipe" }, { "trumpet", "Reed level" }, { "reedstop", "Reed type" } });
-    fill (noise,   { { "actlvl", "Key noise" }, { "acttype", "Mechanism" }, { "actvar", "Key noise variation" }, { "pedalnoise", "Pedal noise" },
+    fill (noise,   { { "actlvl", "Level" }, { "acttype", "Mechanism" }, { "actvar", "Variation" }, { "pedalnoise", "Pedal noise" },
                      { "bglvl", "Running noise" }, { "idle", "Noise between notes" },
                      { "janissary", "Percussion level" }, { "janinst", "Percussion type" }, { "janmode", "Percussion trigger" } });
-    fill (room,    { { "revmix", "Reverb mix" }, { "space", "Room type" }, { "revdecay", "Reverb decay" }, { "echo", "Echo level" }, { "echotype", "Echo type" },
+    fill (room,    { { "revmix", "Level" }, { "space", "Room type" }, { "revdecay", "Reverb decay" }, { "echo", "Echo level" }, { "echotype", "Echo type" },
                      { "echotime", "Echo time" }, { "echodiv", "Echo sync" }, { "echowarp", "Echo pitch bend" }, { "roomtone", "Room tone" } });
-    fill (sand,    { { "sand", "Grain level" }, { "grainms", "Grain length" }, { "grainsync", "Grain length sync" }, { "density", "Grain rate" }, { "scatter", "Spray" },
+    fill (sand,    { { "sand", "Level" }, { "grainms", "Grain length" }, { "grainsync", "Grain length sync" }, { "density", "Grain rate" }, { "scatter", "Spray" },
                      { "gpitch", "Grain pitch" }, { "freeze", "Freeze" } });
-    fill (pendulum, { { "pendamt", "Amount" }, { "pendrate", "Rate" }, { "pendsync", "Rate sync" }, { "pendlen", "Chaos" }, { "pendswing", "Swing" } });
-    fill (orrery,  { { "orramt", "Amount" }, { "orrmoves", "Target" }, { "orryear", "Cycle length" }, { "orrsync", "Cycle sync" } });
+    fill (pendulum, { { "pendamt", "Level" }, { "pendrate", "Rate" }, { "pendsync", "Rate sync" }, { "pendlen", "Chaos" }, { "pendswing", "Swing" } });
+    fill (orrery,  { { "orramt", "Level" }, { "orrmoves", "Target" }, { "orryear", "Cycle length" }, { "orrsync", "Cycle sync" } });
     fill (drone,   { { "dronelvl", "Level" }, { "dronenote", "Note" }, { "droneoct", "Octave" }, { "dronefollow", "Follow keys" }, { "dronefifth", "Add fifth" },
                      { "dronewidth", "Stereo width" }, { "dronedepth", "Distance" } });
     fill (search,  { { "dicebias", "Dice weight" }, { "latch", "Latch" } });
@@ -2025,7 +2025,7 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
         return (float) std::fmod (beats, 2.0) * 0.5f;
     };
 
-    fill (barrels, { { "bdepth", "Amount" }, { "every", "Step length" } });
+    fill (barrels, { { "bdepth", "Level" }, { "every", "Step length" } });
     barrels.addRow (std::make_unique<Row> (apvts, "seqmode", "Step order")).limitSteps (2);
     fill (barrels, { { "chance", "Jump chance" }, { "gradus", "Overtone range" }, { "tpm", "Free rotation" }, { "shift", "Step knock" },
                      { "figures", "Arpeggiator" }, { "latch", "Latch" } });
@@ -2048,7 +2048,7 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
     ark.field->onTextChange = [this] { proc.setArkText (ark.field->getText()); ark.repaint(); };
     ark.field->onCommit = [this] { proc.setArkText (ark.field->getText()); };
     ark.addAndMakeVisible (*ark.field);
-    fill (ark, { { "arkdepth", "Amount" }, { "sing", "Singing" }, { "arktable", "Melody source" }, { "florid", "Melody style" }, { "syllable", "Note value" }, { "strict", "Text rule" } });
+    fill (ark, { { "arkdepth", "Level" }, { "sing", "Singing" }, { "arktable", "Melody source" }, { "florid", "Melody style" }, { "syllable", "Note value" }, { "strict", "Text rule" } });
 
     // glyphs (220 x 136 wells)
     rail.drawGlyph = [this] (Graphics& g, Rectangle<float> r)

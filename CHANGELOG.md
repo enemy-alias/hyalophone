@@ -3,7 +3,7 @@
 ## 1.6.0
 
 - One control form for every setting: name and value above; an arrow at each end and a track between, ticked at each step. Drag or click the track, click an arrow, Option-click to reset.
-- Settings renamed to exact names and put in order: level first, then character, then timing. A setting with no effect is drawn faint; the help line says why ("No effect now: Amount is at 0").
+- Settings renamed to exact names and put in order: level first, then character, then timing. Each module's main volume or amount is called Level. A setting with no effect is drawn faint; the help line says why ("No effect now: Amount is at 0").
 - A module counts as on only when it is switched on and one of its levels is above 0, so on and off are shown truly. Switching a silent module on brings its level up so it is heard at once.
 - The module squares blink every two beats on the editor's own clock at the project tempo, also when Logic is stopped. Setting rows no longer flicker.
 - New folder Machina: 13 presets, each featuring a module (pipes, reeds, jacks, music box, orrery, pendulum, barrels, waltz, Ark, sand, drone, echo, percussion).

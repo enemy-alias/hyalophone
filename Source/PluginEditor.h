@@ -40,7 +40,7 @@ namespace hy
     int schemeCount();
     juce::String schemeName (int);
     void applyScheme (int);
-    juce::Colour schemeSection (int column);
+    juce::Colour schemeSection (int column, bool mechanism);
 
     juce::Colour rimColour (int midiNote);
     juce::Colour acc();   // the accent of the module being drawn

@@ -17,6 +17,7 @@
 - Keys and mechanisms keep separate voices, so a mechanism no longer restarts or releases a held key.
 - The note table shows only notes that can be heard, Hz to one decimal; the partials are one spectrum.
 - One grid for everything: five columns of 240 with 12 between. The glasses span three columns and the body two; the header keys sit on the same columns, in halves and quarters. Both pages have two rows of equal height. Every module has the same figure height and 22-unit rows, so settings start on one line across a row. The percussion stop moved from Panharmonicon to Action to fit.
+- Colour schemes give the modules one colour, two (sound and effects in one, the time mechanisms in the other) or five (one per column), never three repeated.
 
 ## 1.4.0
 

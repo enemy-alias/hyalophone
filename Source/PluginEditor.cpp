@@ -97,18 +97,26 @@ namespace hy
         g.setColour (col::mark); g.fillRect (Rectangle<float> (b.getX() + 6.0f, b.getBottom() - 3.0f, b.getWidth() - 12.0f, 2.0f));
     }
 
-    struct Scheme { const char* name; uint32 cse, pan, gls, lin, txt, s0, s1, s2, sel; };
+    // Each scheme gives the modules one colour, two (one for the modules that make or shape the sound,
+    // one for the mechanisms that move in time), or five (one for each column of modules).
+    struct Scheme { const char* name; uint32 cse, pan, gls, lin, txt; int n; uint32 sec[5]; uint32 sel; };
     static const Scheme schemes[] = {
-        { "Panharmonicon brass",            0xff423937, 0xffbebeb3, 0xff433635, 0xfff0d696, 0xff252024, 0xffd09b2c, 0xffb63e36, 0xff4f638d, 0xff711518 },
-        { "Engraver's plate",               0xff5b5c61, 0xffe2ddc6, 0xff252024, 0xffe6e1c9, 0xff252024, 0xff555152, 0xff8d746f, 0xff4f638d, 0xff252024 },
-        { "Holywell oak",                   0xff4d3635, 0xffcbc8b7, 0xff67765b, 0xffe6e1c9, 0xff252024, 0xff979c84, 0xffa77d35, 0xff7a4848, 0xff33431e },
-        { "Componium",                      0xff241f20, 0xffb7b5ac, 0xff413f44, 0xffebdd99, 0xff252024, 0xffd09b2c, 0xff8d746f, 0xff5b5c61, 0xffa36629 },
-        { "Prussian and ivory",             0xff241f20, 0xffe6e1c9, 0xff1c1949, 0xffe2ddc6, 0xff252024, 0xff4f638d, 0xffab9649, 0xff7a4848, 0xff1c1949 },
-        { "Ink and paper (high contrast)",  0xff121110, 0xfff6f3ea, 0xff121110, 0xffffffff, 0xff000000, 0xff8c1c13, 0xff1c3a8c, 0xff2e5e1e, 0xff000000 } };
+        { "Panharmonicon brass (5 colours)", 0xff423937, 0xffbebeb3, 0xff433635, 0xfff0d696, 0xff252024, 5, { 0xffd09b2c, 0xffb63e36, 0xff4f638d, 0xff5d7a45, 0xff7a4f7e }, 0xff711518 },
+        { "Engraver's plate (1 colour)",     0xff5b5c61, 0xffe2ddc6, 0xff252024, 0xffe6e1c9, 0xff252024, 1, { 0xff555152 }, 0xff252024 },
+        { "Holywell oak (2 colours)",        0xff4d3635, 0xffcbc8b7, 0xff67765b, 0xffe6e1c9, 0xff252024, 2, { 0xff7d8a63, 0xffa77d35 }, 0xff33431e },
+        { "Componium (5 colours)",           0xff241f20, 0xffb7b5ac, 0xff413f44, 0xffebdd99, 0xff252024, 5, { 0xffd09b2c, 0xffa36629, 0xff8d746f, 0xff5b5c61, 0xff6f7f5a }, 0xffa36629 },
+        { "Prussian and ivory (2 colours)",  0xff241f20, 0xffe6e1c9, 0xff1c1949, 0xffe2ddc6, 0xff252024, 2, { 0xff4f638d, 0xffab9649 }, 0xff1c1949 },
+        { "Ink and paper (1 colour, high contrast)", 0xff121110, 0xfff6f3ea, 0xff121110, 0xffffffff, 0xff000000, 1, { 0xff8c1c13 }, 0xff000000 } };
     static int currentScheme = 0;
     int schemeCount() { return (int) (sizeof (schemes) / sizeof (schemes[0])); }
     String schemeName (int i) { return schemes[jlimit (0, schemeCount() - 1, i)].name; }
-    Colour schemeSection (int c) { const auto& k = schemes[currentScheme]; return Colour (c % 3 == 0 ? k.s0 : c % 3 == 1 ? k.s1 : k.s2); }
+    Colour schemeSection (int column, bool mechanism)
+    {
+        const auto& k = schemes[currentScheme];
+        if (k.n == 1) return Colour (k.sec[0]);
+        if (k.n == 2) return Colour (k.sec[mechanism ? 1 : 0]);
+        return Colour (k.sec[jlimit (0, 4, column)]);
+    }
     void applyScheme (int i)
     {
         currentScheme = jlimit (0, schemeCount() - 1, i);
@@ -119,7 +127,7 @@ namespace hy
         col::well = gls; col::ink = col::wText = lin; col::glass = lin;
         col::wMid = gls.interpolatedWith (lin, 0.6f); col::wFaint = gls.interpolatedWith (lin, 0.25f);
         col::text = txt; col::label = txt.interpolatedWith (pan, 0.25f); col::mid = txt.interpolatedWith (pan, 0.5f); col::faint = txt.interpolatedWith (pan, 0.75f);
-        col::accent = Colour (k.s0); col::mark = Colour (k.sel); col::index = txt;
+        col::accent = Colour (k.sec[0]); col::mark = Colour (k.sel); col::index = txt;
         col::brassHi = col::brass = Colour (k.sel); col::brassLo = col::label;
     }
 
@@ -2716,7 +2724,7 @@ void HyaloEditor::paint (Graphics& g) { g.fillAll (col::bg); }
 void HyaloEditor::applySectionColours()
 {
     Module* rowsOf[3][5] = { { &rail, &drone, &jacks, &comb, &pipes }, { &spindle, &casing, &noise, &room, &sand }, { &orrery, &pendulum, &barrels, &ark, &search } };
-    for (auto& rw : rowsOf) for (int c = 0; c < 5; ++c) { rw[c]->accent = schemeSection (c); for (auto& r : rw[c]->rows) r->setAccent (rw[c]->accent); }
+    for (int rw = 0; rw < 3; ++rw) for (int c = 0; c < 5; ++c) { auto* m = rowsOf[rw][c]; m->accent = schemeSection (c, rw == 2); for (auto& r : m->rows) r->setAccent (m->accent); }
     for (auto* c : allModules()) c->repaint();
     header.repaint(); glass.repaint(); body.repaint(); repaint();
 }

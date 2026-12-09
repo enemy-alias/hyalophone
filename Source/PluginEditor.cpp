@@ -191,7 +191,7 @@ namespace hy
         {
             const float x = (float) slider.getValue();
             if (paramId == "temper" || paramId == "homekey") v = param->getCurrentValueAsText();
-            else if (paramId == "strict") v = x > 0.5f ? "On" : "Off";
+            else if (paramId == "strict") v = x > 0.5f ? "Strict" : "Loose";
             else if (paramId == "syllable") { static const char* u[3] = { "1/4", "1/8", "1/16" }; v = u[jlimit (0, 2, roundToInt (x))]; }
             else if (paramId == "every") v = String (roundToInt (x)) + (roundToInt (x) == 1 ? " bar" : " bars");
             else if (paramId == "gradus") v = String (roundToInt (x));
@@ -523,7 +523,7 @@ static double besselJ (int nu, double x)
 }
 
 BodyPanel::BodyPanel (HyaloProcessor& p)
-    : proc (p), material (p.apvts, "morph", "Body")
+    : proc (p), material (p.apvts, "morph", "Class")
 {
     addAndMakeVisible (material);
     material.setStacked (true);
@@ -1200,7 +1200,7 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
                           { "bowspeed", "Speed" }, { "attack", "Attack" }, { "release", "Release" } })
         rail.addRow (std::make_unique<Row> (apvts, id, l));
     for (auto [id, l] : { std::pair<const char*, const char*> { "resonance", "Resonance" }, { "drift", "Drift" }, { "driftrate", "Rate" },
-                          { "swell", "Overtone" }, { "overlvl", "Overtone lvl" }, { "third", "Third sound" }, { "treadle", "Treadle" } })
+                          { "swell", "Overtone" }, { "overlvl", "Overtone level" }, { "third", "Tartini tone" }, { "treadle", "Treadle" } })
         spindle.addRow (std::make_unique<Row> (apvts, id, l));
     for (auto [id, l] : { std::pair<const char*, const char*> { "case", "Case" }, { "bray", "Bray" }, { "glasslvl", "Glass" }, { "level", "Level" } })
         casing.addRow (std::make_unique<Row> (apvts, id, l));
@@ -1278,14 +1278,14 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
         };
     };
     using N = std::vector<std::pair<String, std::pair<const char*, float>>>;
-    rail.caption = "Franklin, 1762";
+    rail.caption = "Friction, Franklin, 1762";
     spindle.caption = "Franklin, 1761";
-    barrels.caption = "Componium, 1821";
+    barrels.caption = "Automaton, Winkel, 1821";
     ark.caption = "Kircher, 1650";
     casing.caption = "";
     jacks.caption = "Ruckers, Antwerp";
     comb.caption = "Favre, Geneva, 1796";
-    pipes.caption = "Maelzel, Vienna, 1805";
+    pipes.caption = "Stops, Maelzel, Vienna, 1805";
     noise.caption = "";
     room.caption = "";
     sand.caption = "";
@@ -1319,7 +1319,7 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
     barrels.segmented = std::make_unique<Segmented> (StringArray { "Barrels", "Dice" }, roundToInt (p.param ("seqmode")));
     barrels.segmented->onChange = [this] (int i) { beginP (proc.apvts, "seqmode"); setP (proc.apvts, "seqmode", (float) i); endP (proc.apvts, "seqmode"); };
     barrels.addAndMakeVisible (*barrels.segmented);
-    for (auto [id, l] : { std::pair<const char*, const char*> { "chance", "Chance" }, { "every", "Every" }, { "gradus", "Gradus" }, { "bdepth", "Depth" }, { "figures", "Play keys" } })
+    for (auto [id, l] : { std::pair<const char*, const char*> { "chance", "Chance" }, { "every", "Interval" }, { "gradus", "Gradus" }, { "bdepth", "Depth" }, { "figures", "Figures" } })
         barrels.addRow (std::make_unique<Row> (apvts, id, l));
     barrels.actionText = {};
     barrels.onAction = [this] { proc.repinInterior(); };
@@ -1340,7 +1340,7 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
     ark.field->onTextChange = [this] { proc.setArkText (ark.field->getText()); ark.repaint(); };
     ark.field->onCommit = [this] { proc.setArkText (ark.field->getText()); };
     ark.addAndMakeVisible (*ark.field);
-    for (auto [id, l] : { std::pair<const char*, const char*> { "strict", "Strict Latin" }, { "florid", "Style" }, { "syllable", "Syllable" }, { "arkdepth", "Depth" }, { "sing", "Sing" } })
+    for (auto [id, l] : { std::pair<const char*, const char*> { "strict", "Scansion" }, { "florid", "Style" }, { "syllable", "Note value" }, { "arkdepth", "Depth" }, { "sing", "Voice" } })
         ark.addRow (std::make_unique<Row> (apvts, id, l));
 
     // glyphs (220 x 136 wells)
@@ -1554,13 +1554,27 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
         g.setColour (gk::mid ()); g.fillRect (x0 - 4.0f, y - 10.0f, 3.0f, 20.0f); g.fillRect (x1 + 1.0f, y - 10.0f, 3.0f, 20.0f);
         // the jack: a slip of wood with the quill (tongue) under the string
         g.setColour (gk::ink ().withAlpha (0.8f));
-        g.drawRect (Rectangle<float> (px - 5.0f, y + 6.0f, 10.0f, 50.0f), 1.1f);
+        g.drawRect (Rectangle<float> (px - 5.0f, y + 6.0f, 10.0f, 20.0f), 1.1f);
         g.drawLine (px, y + 14.0f, px - 4.0f - 6.0f * quillH, y + 4.0f, 1.0f + 1.2f * quillH);
         if (buff > 0.02f)
         {
             auto pad = Rectangle<float> (x0 + 8.0f, y - 16.0f, 22.0f, 12.0f + 4.0f * buff);
             g.setColour (gk::ink ().withAlpha (0.15f + 0.5f * buff)); g.fillRect (pad);
             g.setColour (gk::ink ()); g.drawRect (pad, 1.0f);
+        }
+        // the string's modes as plucked at this point: amplitude of mode n is |sin(n pi p)| / n^2
+        // (Bernoulli, Euler); a pluck at a node of mode n leaves it silent
+        {
+            const float base = 110.0f, top = 84.0f, bx0 = x0 + 30.0f, bx1 = x1 - 30.0f;
+            g.setColour (gk::faint ()); g.fillRect (Rectangle<float> (bx0 - 4.0f, base, bx1 - bx0 + 8.0f, 1.0f));
+            for (int n = 1; n <= 12; ++n)
+            {
+                const float amp = std::abs (std::sin ((float) n * MathConstants<float>::pi * pos)) / (float) (n * n);
+                const float bx = bx0 + (bx1 - bx0) * (float) (n - 1) / 11.0f;
+                const float hgt = (base - top) * std::sqrt (amp / 1.0f);
+                g.setColour (n == 1 ? gk::text () : gk::ink ().withAlpha (0.75f));
+                g.fillRect (Rectangle<float> (bx - 1.0f, base - hgt, 2.0f, hgt));
+            }
         }
         label (g, "Nut", { x0 - 6.0f, 112.0f, 40.0f, 12.0f }, Justification::centredLeft, gk::mid (), sans (8.5f));
         label (g, "Bridge", { x1 - 40.0f, 112.0f, 46.0f, 12.0f }, Justification::centredRight, gk::mid (), sans (8.5f));
@@ -1774,7 +1788,7 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
     orrery.drawGlyph = [this] (Graphics& g, Rectangle<float> r)
     {
         // Sun, Mercury, Venus, Earth, Mars on their orbits (radii by the cube root of their periods squared, compressed)
-        static const float rad[4] = { 16, 26, 36, 50 };
+        static const float rad[4] = { 52.0f * 0.387f / 1.524f, 52.0f * 0.723f / 1.524f, 52.0f * 1.0f / 1.524f, 52.0f };   // Kepler: a = T^(2/3), in AU
         static const char* nm[4] = { "Mercury, Chladni", "Venus, vowel", "Earth, resonance", "Mars, overtone" };
         const Point<float> c (r.getX() + 62.0f, r.getCentreY());
         g.setColour (gk::text ()); g.fillPath (circle (c, 4.0f));

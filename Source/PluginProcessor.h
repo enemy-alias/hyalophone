@@ -261,7 +261,7 @@ private:
     void renderVoices (juce::AudioBuffer<float>& buffer, int start, int end);
     void handleMidi (const juce::MidiMessage& m);
     void noteOn (int note, float velocity, int channel = 1);
-    void noteOff (int note, int channel = 1);
+    void noteOff (int note, int channel = 1, int source = 0);
     void releaseVoice (Voice& v);
     void setParamFromMidi (const char* id, float value01);
 

@@ -389,8 +389,11 @@ void HyaloProcessor::noteOn (int note, float velocity, int channel)
     const int limit = voiceLimit();
     const bool mpe = param ("mpe") > 0.5f && channel > 1;
 
-    for (int i = 0; i < limit && target == nullptr; ++i)        // same key (and, in MPE, same channel): reuse
-        if (voices[(size_t) i].active && voices[(size_t) i].note == note && (! mpe || voices[(size_t) i].channel == channel)) target = &voices[(size_t) i];
+    // same key from the same player (and, in MPE, the same channel): reuse. A mechanism landing on a key
+    // the player holds gets its own voice, so neither restarts nor releases the other's note.
+    for (int i = 0; i < limit && target == nullptr; ++i)
+        if (voices[(size_t) i].active && voices[(size_t) i].note == note && voices[(size_t) i].source == noteSource
+            && (! mpe || voices[(size_t) i].channel == channel)) target = &voices[(size_t) i];
 
     for (int i = 0; i < limit && target == nullptr; ++i)        // free voice
         if (! voices[(size_t) i].active) target = &voices[(size_t) i];
@@ -426,11 +429,11 @@ void HyaloProcessor::noteOn (int note, float velocity, int channel)
     *v.gate = 1.0f;
 }
 
-void HyaloProcessor::noteOff (int note, int channel)
+void HyaloProcessor::noteOff (int note, int channel, int source)
 {
     const bool mpe = param ("mpe") > 0.5f && channel > 1;
     for (auto& v : voices)
-        if (v.held && v.note == note && (! mpe || v.channel == channel))
+        if (v.held && v.note == note && v.source == source && (! mpe || v.channel == channel))
         {
             if (sustainDown) { v.held = false; v.sustained = true; }
             else             releaseVoice (v);
@@ -1824,7 +1827,7 @@ void HyaloProcessor::playFigures()
     const long step = (long) std::floor (ppq * 4.0);
     if (! on || heldKeys.isEmpty())
     {
-        if (figNote >= 0) { noteOff (figNote); figNote = -1; }
+        if (figNote >= 0) { noteOff (figNote, 1, 1); figNote = -1; }
         lastFigStep = step;
         return;
     }
@@ -1834,7 +1837,7 @@ void HyaloProcessor::playFigures()
     const juce::String fig (figureTable[figureFor[juce::jlimit (0, 15, state)]]);
     const auto c = fig[(int) (step % 16)];
     if (c == '-') return;
-    if (figNote >= 0) { noteOff (figNote); figNote = -1; }
+    if (figNote >= 0) { noteOff (figNote, 1, 1); figNote = -1; }
     if (c == '.') return;
     auto keys = heldKeys; keys.sort();
     int idx = 0, oct = 0;
@@ -1853,12 +1856,12 @@ void HyaloProcessor::playWurfel()
 {
     const bool on = param ("barrels") > 0.5f && juce::roundToInt (param ("seqmode")) == 2 && param ("figures") > 0.5f && ! heldKeys.isEmpty();
     const long six = (long) std::floor (ppq * 4.0);   // sixteenths: a 3/8 bar is six of them
-    auto stopAll = [this] { for (auto& a : wurfelOn) noteOff (a.first); wurfelOn.clear(); };
+    auto stopAll = [this] { for (auto& a : wurfelOn) noteOff (a.first, 1, 3); wurfelOn.clear(); };
     if (! on) { stopAll(); lastSix = six; return; }
     if (six == lastSix) return;
     lastSix = six;
     for (size_t k = 0; k < wurfelOn.size();)
-        if (wurfelOn[k].second <= six) { noteOff (wurfelOn[k].first); wurfelOn.erase (wurfelOn.begin() + (long) k); } else ++k;
+        if (wurfelOn[k].second <= six) { noteOff (wurfelOn[k].first, 1, 3); wurfelOn.erase (wurfelOn.begin() + (long) k); } else ++k;
     const long barAll = six / 6, pos = six % 6;
     const int bar = (int) (barAll % 16);
     if (pos == 0 && (bar == 0 || wurfelBars[0] == 0))
@@ -1922,7 +1925,7 @@ void HyaloProcessor::singArk()
     const int syl = uiSyllable.load();
     if (param ("sing") < 0.5f || param ("arkon") < 0.5f || syl < 0)
     {
-        if (sungNote >= 0) { noteOff (sungNote); sungNote = -1; }
+        if (sungNote >= 0) { noteOff (sungNote, 1, 2); sungNote = -1; }
         lastSyl = -1;
         return;
     }
@@ -1933,8 +1936,8 @@ void HyaloProcessor::singArk()
     static const int major[8] = { 0, 2, 4, 5, 7, 9, 11, 12 };
     const int line = (syl / 8) % 6, deg = columns[line][syl % 8] - 1;
     const int tonic = 60 + juce::roundToInt (param ("homekey"));
-    if (sungNote >= 0) noteOff (sungNote);
-    for (int& q : sungParts) if (q >= 0) { noteOff (q); q = -1; }
+    if (sungNote >= 0) noteOff (sungNote, 1, 2);
+    for (int& q : sungParts) if (q >= 0) { noteOff (q, 1, 2); q = -1; }
     bool longQ = false, stressed = false;
     const mech::Syllable* sy = nullptr;
     if (juce::isPositiveAndBelow (syl, (int) arkSylAudio.size())) { sy = &arkSylAudio[(size_t) syl]; longQ = sy->longQ; stressed = sy->stressed; }

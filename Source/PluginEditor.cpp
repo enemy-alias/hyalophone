@@ -248,6 +248,7 @@ namespace hy
             else if (paramId == "dronefifth") v = x > 0.5f ? "On" : "Off";
             else if (paramId == "space") { static const char* sp[6] = { "Open", "Holywell", "Ambras", "Versailles", "Thomaskirche", "St Paul's" }; v = sp[jlimit (0, 5, roundToInt (x))]; }
             else if (paramId == "janmode") v = x < 0.5f ? "Keys" : "Barrels";
+            else if (paramId == "echodiv") { static const char* ed[9] = { "Free", "1/32", "1/16", "1/8", "1/8 dotted", "1/4", "1/4 dotted", "1/2", "1/1" }; v = ed[jlimit (0, 8, roundToInt (x))]; }
             else if (paramId == "janinst") { static const char* ji[5] = { "Split across keys", "Bass drum", "Cymbal", "Triangle", "Cannon" }; v = ji[jlimit (0, 4, roundToInt (x))]; }
             else if (paramId == "idle") v = x < 0.5f ? "Sounding" : "Silent";
             else if (paramId == "keeproom" || paramId == "keepstops" || paramId == "keeptuning") v = x > 0.5f ? "Fixed" : "Thrown";
@@ -881,7 +882,9 @@ void Module::resized()
     // every section the same: title band, a figure of one height, then rows of one height from the top
     auto r = getLocalBounds().reduced (12, 0);
     r.removeFromTop (30);
-    glyphArea = r.removeFromTop (jmin (133, roundToInt ((float) r.getWidth() / 1.618f))).toFloat();
+    const int extras = (segmented ? 34 : 0) + (field ? 36 : 0) + 8 + 6;
+    const int fit = r.getHeight() - extras - (int) rows.size() * 26;
+    glyphArea = r.removeFromTop (jmax (60, jmin (jmin (133, roundToInt ((float) r.getWidth() / 1.618f)), fit))).toFloat();
     r.removeFromTop (8);
     if (segmented) { segmented->setBounds (r.removeFromTop (26)); r.removeFromTop (8); }
     if (field)     { field->setBounds (r.removeFromTop (28)); r.removeFromTop (8); }
@@ -1299,7 +1302,7 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
     fill (comb,  { { "comblvl", "Level" }, { "combstyle", "Bells" }, { "tinehard", "Hardness" }, { "tinedecay", "Decay" } });
     fill (pipes, { { "pipelvl", "Pipes" }, { "pipereg", "Register" }, { "pipeflue", "Flue" }, { "chiff", "Chiff" }, { "pedal", "Pedal 16ft" }, { "trumpet", "Trumpet" }, { "janissary", "Janissary" }, { "janinst", "Instrument" }, { "janmode", "Struck by" } });
     fill (noise, { { "acttype", "Action" }, { "actlvl", "Level" }, { "actvar", "Variation" }, { "bglvl", "Background" }, { "pedalnoise", "Pedal" } });
-    fill (room,  { { "space", "Space" }, { "revmix", "Mix" }, { "revdecay", "Decay" }, { "roomtone", "Room tone" }, { "echotype", "Echo" }, { "echo", "Echo level" }, { "echotime", "Echo time" } });
+    fill (room,  { { "space", "Space" }, { "revmix", "Mix" }, { "revdecay", "Decay" }, { "roomtone", "Room tone" }, { "echotype", "Echo" }, { "echo", "Echo level" }, { "echodiv", "Echo sync" }, { "echotime", "Echo time" } });
     fill (sand,  { { "sand", "Level" }, { "grainms", "Grain size" }, { "density", "Density" }, { "scatter", "Scatter" }, { "gpitch", "Pitch" }, { "freeze", "Freeze" } });
     fill (pendulum, { { "pendamt", "Depth" }, { "pendrate", "Rate" }, { "pendlen", "Lower arm" }, { "pendswing", "Swing" } });
     fill (orrery, { { "orramt", "Depth" }, { "orryear", "Year" } });

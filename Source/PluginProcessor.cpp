@@ -66,6 +66,7 @@ const std::vector<ParamDef>& HyaloProcessor::paramDefs()
         { "combstyle",  "Comb Style",         "Comb Style",           0.0f,  1.0f,  0.0f,  -1.0f,  "",   true  },
         { "master",     "",                   "Master Volume",      -48.0f,  6.0f,  0.0f,  -1.0f,  "dB", false },
         { "janinst",    "",                   "Janissary Instrument", 0.0f,  4.0f,  0.0f,  -1.0f,  "",   false },
+        { "echodiv",    "",                   "Echo Sync",            0.0f,  8.0f,  0.0f,  -1.0f,  "",   false },
         { "trumpet",    "Trumpet",            "Trumpet",              0.0f,  1.0f,  0.0f,  -1.0f,  "",   true  },
         { "treadle",    "",                   "Treadle",              0.0f,  1.0f,  0.0f,  -1.0f,  "",   false },
         { "florid",     "",                   "Ark Style",            0.0f,  1.0f,  0.0f,  -1.0f,  "",   false },
@@ -129,7 +130,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout HyaloProcessor::createLayout
     for (const auto& d : paramDefs())
     {
         const juce::String pid (d.id);
-        const bool stepped = pid == "pipereg" || pid == "choirs" || pid == "janinst" || pid == "temper" || pid == "homekey" || pid == "barrels" || pid == "seqmode" || pid == "every"
+        const bool stepped = pid == "echodiv" || pid == "dronefifth" || pid == "figures" || pid == "sing" || pid == "freeze" || pid == "keeproom" || pid == "keepstops"
+                          || pid == "keeptuning" || pid == "idle" || pid == "strict" || pid == "florid" || pid == "janmode" || pid == "syllable" || pid == "droneoct" || pid == "dronenote"
+                          || pid == "pipereg" || pid == "choirs" || pid == "janinst" || pid == "temper" || pid == "homekey" || pid == "barrels" || pid == "seqmode" || pid == "every"
                           || pid == "gradus" || pid == "arkon" || pid == "strict" || pid == "syllable" || pid == "space"
                           || pid == "acttype" || pid == "echotype" || pid == "janmode" || pid == "idle" || pid == "florid" || pid == "freeze" || pid == "keeproom" || pid == "keepstops" || pid == "keeptuning"
                           || pid == "figures" || pid == "sing" || pid == "dronenote" || pid == "droneoct" || pid == "dronefifth"
@@ -220,6 +223,7 @@ HyaloProcessor::HyaloProcessor()
     triangleZone = fxUI.get ("Triangle Hit");
     hitVelZone = fxUI.get ("Hit Velocity");
     cannonZone = fxUI.get ("Cannon Hit");
+    echoZone = fxUI.get ("Echo Time");
     for (const auto& d : paramDefs())
         if (*d.faustLabel != 0)
             if (auto* z = fxUI.get (d.faustLabel))
@@ -493,10 +497,17 @@ void HyaloProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
         const float secs = (float) numSamples / (float) sr;
         idleGain = target > idleGain ? juce::jmin (1.0f, idleGain + secs / 0.05f) : juce::jmax (0.0f, idleGain - secs / 1.5f);
     }
+    // Echo Sync: the echo set to a note value at the host's tempo (a whole note is four beats)
+    if (const int ed = juce::roundToInt (param ("echodiv")); ed > 0 && echoZone != nullptr)
+    {
+        static const double frac[9] = { 0, 1.0 / 32, 1.0 / 16, 1.0 / 8, 3.0 / 16, 1.0 / 4, 3.0 / 8, 1.0 / 2, 1.0 };
+        echoSyncMs = (float) juce::jlimit (40.0, 1500.0, 60000.0 / hostBpm * 4.0 * frac[ed]);
+    }
     for (auto& l : fxLinks)
     {
         float x = (l.onFlag != nullptr && l.onFlag->load() < 0.5f) ? 0.0f : l.value->load();
         if (l.idleFollows) x *= idleGain;
+        if (l.zone == echoZone && param ("echodiv") > 0.5f) x = echoSyncMs;
         *l.zone = x;
     }
 
@@ -808,10 +819,16 @@ void HyaloProcessor::setCurrentProgram (int i)
 void HyaloProcessor::selectSlot (int slot)
 {
     if (slot == abSlot) return;
+    // each slot keeps its own sound and the name of the preset or throw it came from
     abStore[abSlot] = apvts.copyState();
+    abProgram[abSlot] = currentProgram; abThrown[abSlot] = thrown;
     abSlot = slot;
     if (abStore[slot].isValid())
+    {
         apvts.replaceState (abStore[slot].createCopy());
+        currentProgram = abProgram[slot]; thrown = abThrown[slot];
+        loadMechanismState();
+    }
 }
 
 void HyaloProcessor::copyAtoB()
@@ -820,6 +837,8 @@ void HyaloProcessor::copyAtoB()
     const int other = 1 - abSlot;
     abStore[other] = apvts.copyState();
     abStore[abSlot] = apvts.copyState();
+    abProgram[other] = abProgram[abSlot] = currentProgram;
+    abThrown[other] = abThrown[abSlot] = thrown;
     abSlot = other;
 }
 

@@ -77,6 +77,7 @@ public:
 
     // A/B comparison
     int abSlot = 0;
+    int abProgram[2] = { 0, 0 }, abThrown[2] = { 0, 0 };
     juce::ValueTree abStore[2];
     void selectSlot (int slot);
     void copyAtoB();
@@ -178,6 +179,8 @@ private:
     FAUSTFLOAT* drumZone = nullptr;
     FAUSTFLOAT* hitVelZone = nullptr;
     FAUSTFLOAT* cannonZone = nullptr;
+    FAUSTFLOAT* echoZone = nullptr;
+    float echoSyncMs = 380.0f;
     double treadlePhase = 0.0;
     float flywheel = 0.0f;
     FAUSTFLOAT* cymbalZone = nullptr;

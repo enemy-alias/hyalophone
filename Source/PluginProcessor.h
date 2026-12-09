@@ -23,7 +23,7 @@ class HyaloProcessor : public juce::AudioProcessor,
                        private juce::AsyncUpdater
 {
 public:
-    static constexpr int numVoices = 6;
+    static constexpr int numVoices = 16;   // the most the Voices setting allows
 
     HyaloProcessor();
     ~HyaloProcessor() override { apvts.removeParameterListener ("strict", this); }
@@ -81,6 +81,11 @@ public:
     std::array<KeyEvent, keyRing> keyEvents;
     std::atomic<int> keyHead { 0 };
     std::atomic<double> uiClock { 0.0 };
+    std::atomic<float> uiCpu { 0.0f };   // share of the block's time spent computing it
+    // MIDI learn: controller number -> parameter index + 1 (0: none)
+    std::array<std::atomic<int>, 128> ccMap {};
+    std::atomic<int> learnParam { -1 }, learnedCc { -1 };
+    int ccFor (int paramIndex) const { for (int c = 0; c < 128; ++c) if (ccMap[(size_t) c].load() == paramIndex + 1) return c; return -1; }
     KeyEvent keyEvent (int back) const { return keyEvents[(size_t) ((keyHead.load() - 1 - back + 4 * keyRing) % keyRing)]; }
 
     // A/B comparison
@@ -169,12 +174,18 @@ private:
         uint64_t stamp = 0;
         int silentSamples = 0;
         bool retrig = false;
+        int channel = 1;
+        float mpeBend = 1.0f, mpePressure = -1.0f, mpeSlide = -1.0f;   // per-note MPE; negative: not set
     };
+    std::atomic<float>* rawPressure = nullptr;
+    std::atomic<float>* rawMoisture = nullptr;
+    juce::Array<int> physicalKeys;
+    int voiceLimit() const;
 
     void renderVoices (juce::AudioBuffer<float>& buffer, int start, int end);
     void handleMidi (const juce::MidiMessage& m);
-    void noteOn (int note, float velocity);
-    void noteOff (int note);
+    void noteOn (int note, float velocity, int channel = 1);
+    void noteOff (int note, int channel = 1);
     void releaseVoice (Voice& v);
     void setParamFromMidi (const char* id, float value01);
 

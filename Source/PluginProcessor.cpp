@@ -82,6 +82,9 @@ const std::vector<ParamDef>& HyaloProcessor::paramDefs()
         { "piped", "Pipes Depth", "Pipes Depth", 0.0f, 1.0f, 0.0f, -1.0f, "", true },
         { "mwidth",     "",                   "Width",                0.0f,  1.0f,  0.5f,  -1.0f,  "",   false },
         { "mdepth",     "",                   "Depth",                0.0f,  1.0f,  0.0f,  -1.0f,  "",   false },
+        { "voices",     "",                   "Voices",               0.0f,  4.0f,  1.0f,  -1.0f,  "",   false },
+        { "mpe",        "",                   "MPE",                  0.0f,  1.0f,  0.0f,  -1.0f,  "",   false },
+        { "latch",      "",                   "Latch",                0.0f,  1.0f,  0.0f,  -1.0f,  "",   false },
         { "trumpet",    "Trumpet",            "Trumpet",              0.0f,  1.0f,  0.0f,  -1.0f,  "",   true  },
         { "treadle",    "",                   "Treadle",              0.0f,  1.0f,  0.0f,  -1.0f,  "",   false },
         { "florid",     "",                   "Ark Style",            0.0f,  1.0f,  0.0f,  -1.0f,  "",   false },
@@ -151,6 +154,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout HyaloProcessor::createLayout
                           || pid == "gradus" || pid == "arkon" || pid == "strict" || pid == "syllable" || pid == "space"
                           || pid == "acttype" || pid == "echotype" || pid == "janmode" || pid == "idle" || pid == "florid" || pid == "freeze" || pid == "keeproom" || pid == "keepstops" || pid == "keeptuning"
                           || pid == "figures" || pid == "sing" || pid == "dronenote" || pid == "droneoct" || pid == "dronefifth"
+                          || pid == "voices" || pid == "mpe" || pid == "latch"
                           || (pid.endsWith ("on") && pid != "arkon" && d.max == 1.0f && d.def == 1.0f);
         juce::NormalisableRange<float> range (d.min, d.max, stepped ? 1.0f : 0.0f);
         if (d.skewCentre > 0.0f)
@@ -185,6 +189,8 @@ HyaloProcessor::HyaloProcessor()
     : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "HYALOPHONE", createLayout())
 {
+    rawPressure = apvts.getRawParameterValue ("pressure");
+    rawMoisture = apvts.getRawParameterValue ("moisture");
     for (auto& n : uiNote)  n.store (-1);
     for (auto& l : uiLevel) l.store (0.0f);
 
@@ -288,22 +294,30 @@ void HyaloProcessor::releaseVoice (Voice& v)
     *v.gate = 0.0f;
 }
 
-void HyaloProcessor::noteOn (int note, float velocity)
+int HyaloProcessor::voiceLimit() const
+{
+    static const int n[5] = { 4, 6, 8, 12, 16 };
+    return n[juce::jlimit (0, 4, juce::roundToInt (param ("voices")))];
+}
+
+void HyaloProcessor::noteOn (int note, float velocity, int channel)
 {
     Voice* target = nullptr;
+    const int limit = voiceLimit();
+    const bool mpe = param ("mpe") > 0.5f && channel > 1;
 
-    for (auto& v : voices)                       // same key: reuse
-        if (v.active && v.note == note) { target = &v; break; }
+    for (int i = 0; i < limit && target == nullptr; ++i)        // same key (and, in MPE, same channel): reuse
+        if (voices[(size_t) i].active && voices[(size_t) i].note == note && (! mpe || voices[(size_t) i].channel == channel)) target = &voices[(size_t) i];
 
-    if (target == nullptr)                       // free voice
-        for (auto& v : voices)
-            if (! v.active) { target = &v; break; }
+    for (int i = 0; i < limit && target == nullptr; ++i)        // free voice
+        if (! voices[(size_t) i].active) target = &voices[(size_t) i];
 
     if (target == nullptr)                       // steal: oldest released, then oldest held
     {
         uint64_t best = UINT64_MAX;
-        for (auto& v : voices)
+        for (int i = 0; i < limit; ++i)
         {
+            auto& v = voices[(size_t) i];
             const uint64_t score = v.stamp + ((v.held || v.sustained) ? (uint64_t (1) << 62) : 0);
             if (score < best) { best = score; target = &v; }
         }
@@ -312,6 +326,10 @@ void HyaloProcessor::noteOn (int note, float velocity)
     auto& v = *target;
     v.retrig = v.active && *v.gate > 0.5f;   // a repeated key must restart the pluck, strike or pin
     v.note = note;
+    v.channel = channel;
+    v.mpeBend = 1.0f;
+    v.mpePressure = -1.0f;
+    v.mpeSlide = -1.0f;
     v.baseHz = (float) juce::MidiMessage::getMidiNoteInHertz (note);
     v.held = true;
     v.sustained = false;
@@ -323,10 +341,11 @@ void HyaloProcessor::noteOn (int note, float velocity)
     *v.gate = 1.0f;
 }
 
-void HyaloProcessor::noteOff (int note)
+void HyaloProcessor::noteOff (int note, int channel)
 {
+    const bool mpe = param ("mpe") > 0.5f && channel > 1;
     for (auto& v : voices)
-        if (v.held && v.note == note)
+        if (v.held && v.note == note && (! mpe || v.channel == channel))
         {
             if (sustainDown) { v.held = false; v.sustained = true; }
             else             releaseVoice (v);
@@ -344,32 +363,65 @@ void HyaloProcessor::handleMidi (const juce::MidiMessage& m)
     if (m.isNoteOn()) strikePercussion (m.getNoteNumber(), m.getFloatVelocity());
     if (m.isNoteOn() && param ("echowarp") > 0.001f)
         warpRatio = std::pow (2.0f, (2.0f * throwRng.nextFloat() - 1.0f) * 1.5f * param ("echowarp"));
+    const int ch = m.getChannel();
+    const bool mpe = param ("mpe") > 0.5f && ch > 1;   // MPE lower zone: channel 1 is the master, 2 to 16 carry one note each
+    // Latch: the barrels keep playing the last chord after the keys come up, until a new chord begins
+    if (m.isNoteOn()) physicalKeys.addIfNotAlreadyThere (m.getNoteNumber());
+    if (m.isNoteOff()) physicalKeys.removeFirstMatchingValue (m.getNoteNumber());
     if (m.isNoteOn() && param ("figures") > 0.5f)
     {
+        if (param ("latch") > 0.5f && physicalKeys.size() == 1) heldKeys.clear();
         heldKeys.addIfNotAlreadyThere (m.getNoteNumber());
         heldVel = m.getFloatVelocity();
     }
     else if (m.isNoteOff() && heldKeys.contains (m.getNoteNumber()))
-        heldKeys.removeFirstMatchingValue (m.getNoteNumber());
+    {
+        if (param ("latch") < 0.5f) heldKeys.removeFirstMatchingValue (m.getNoteNumber());
+    }
     else if (m.isNoteOn())
-        noteOn (m.getNoteNumber(), m.getFloatVelocity());
+        noteOn (m.getNoteNumber(), m.getFloatVelocity(), ch);
     else if (m.isNoteOff())
-        noteOff (m.getNoteNumber());
+        noteOff (m.getNoteNumber(), ch);
     else if (m.isPitchWheel())
     {
-        const float semis = 2.0f * (float) (m.getPitchWheelValue() - 8192) / 8192.0f;
-        bendRatio = std::pow (2.0f, semis / 12.0f);
-        for (auto& v : voices)
-            if (v.active) *v.freq = v.baseHz * bendRatio;
+        const float x = (float) (m.getPitchWheelValue() - 8192) / 8192.0f;
+        if (mpe)   // per-note bend, 48 semitones either way (the MPE default for member channels)
+        {
+            for (auto& v : voices)
+                if (v.active && v.channel == ch) { v.mpeBend = std::pow (2.0f, 48.0f * x / 12.0f); *v.freq = v.baseHz * bendRatio * v.mpeBend; }
+        }
+        else
+        {
+            bendRatio = std::pow (2.0f, 2.0f * x / 12.0f);
+            for (auto& v : voices)
+                if (v.active) *v.freq = v.baseHz * bendRatio * v.mpeBend;
+        }
     }
     else if (m.isChannelPressure())
-        setParamFromMidi ("pressure", (float) m.getChannelPressureValue() / 127.0f);
+    {
+        const float val = (float) m.getChannelPressureValue() / 127.0f;
+        if (mpe) { for (auto& v : voices) if (v.active && v.channel == ch) v.mpePressure = val; }
+        else setParamFromMidi ("pressure", val);
+    }
     else if (m.isAftertouch())
         setParamFromMidi ("pressure", (float) m.getAfterTouchValue() / 127.0f);
     else if (m.isController())
     {
         const int cc = m.getControllerNumber();
         const float val = (float) m.getControllerValue() / 127.0f;
+        // MIDI learn: the next controller moved is tied to the control that asked for it
+        if (const int want = learnParam.exchange (-1); want >= 0)
+        {
+            for (auto& c : ccMap) if (c.load() == want + 1) c.store (0);
+            ccMap[(size_t) cc].store (want + 1);
+            learnedCc.store (cc);
+        }
+        if (const int idx = ccMap[(size_t) cc].load(); idx > 0)
+        {
+            setParamFromMidi (paramDefs()[(size_t) idx - 1].id, val);
+            return;
+        }
+        if (mpe && cc == 74) { for (auto& v : voices) if (v.active && v.channel == ch) v.mpeSlide = val; return; }
         if (cc == 1)       setParamFromMidi ("moisture", val);
         else if (cc == 2)  setParamFromMidi ("pressure", val);
         else if (cc == 64)
@@ -497,6 +549,10 @@ void HyaloProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
 {
     juce::ScopedNoDenormals noDenormals;
     const int numSamples = buffer.getNumSamples();
+    const auto t0 = juce::Time::getHighResolutionTicks();
+    struct CpuMeter { HyaloProcessor& p; juce::int64 t0; int n;
+        ~CpuMeter() { const double used = juce::Time::highResolutionTicksToSeconds (juce::Time::getHighResolutionTicks() - t0) / juce::jmax (1.0e-6, (double) n / p.sr);
+                      p.uiCpu.store ((float) (0.9 * p.uiCpu.load() + 0.1 * used)); } } cpuMeter { *this, t0, numSamples };
     buffer.clear();
 
     keyboardState.processNextMidiBuffer (midi, 0, numSamples, true);
@@ -753,7 +809,7 @@ namespace
                 const juce::String id (d.id);
                 // the search settings and the master settings belong to the player, never to a preset
                 if (id == "searchdist" || id == "keeproom" || id == "keepstops" || id == "keeptuning"
-                    || id == "master" || id == "mwidth" || id == "mdepth") continue;
+                    || id == "master" || id == "mwidth" || id == "mdepth" || id == "voices" || id == "mpe" || id == "latch") continue;
                 bool have = false;
                 for (auto& kv : v) if (id == kv.first) have = true;
                 if (! have) v.push_back ({ d.id, d.def });
@@ -870,11 +926,12 @@ void HyaloProcessor::setCurrentProgram (int i)
             if (xml->hasTagName (apvts.state.getType()))
             {
                 // the search settings and the master settings are yours, not part of a saved sound
-                static const char* own[] = { "searchdist", "keeproom", "keepstops", "keeptuning", "master", "mwidth", "mdepth" };
-                float keep[7];
-                for (int k = 0; k < 7; ++k) keep[k] = param (own[k]);
+                static const char* own[] = { "searchdist", "keeproom", "keepstops", "keeptuning", "master", "mwidth", "mdepth", "voices", "mpe", "latch" };
+                constexpr int nOwn = (int) (sizeof (own) / sizeof (own[0]));
+                float keep[nOwn];
+                for (int k = 0; k < nOwn; ++k) keep[k] = param (own[k]);
                 apvts.replaceState (juce::ValueTree::fromXml (*xml));
-                for (int k = 0; k < 7; ++k)
+                for (int k = 0; k < nOwn; ++k)
                     if (auto* p = apvts.getParameter (own[k])) p->setValueNotifyingHost (p->convertTo0to1 (keep[k]));
                 loadMechanismState();
             }
@@ -1089,7 +1146,7 @@ void HyaloProcessor::throwState()
     const bool keepRoom = param ("keeproom") > 0.5f, keepStops = param ("keepstops") > 0.5f, keepTuning = param ("keeptuning") > 0.5f;
     if (history.empty()) history.push_back ({ apvts.copyState(), param ("morph") / 3.0f, juce::jlimit (0.0f, 1.0f, 0.5f * (param ("grit") + param ("pressure"))) });
 
-    static const juce::StringArray fixed { "master", "mwidth", "mdepth", "level", "trim", "searchdist", "keeproom", "keepstops", "keeptuning", "freeze", "strict", "figures", "sing", "idle", "janmode" };
+    static const juce::StringArray fixed { "master", "mwidth", "mdepth", "voices", "mpe", "latch", "level", "trim", "searchdist", "keeproom", "keepstops", "keeptuning", "freeze", "strict", "figures", "sing", "idle", "janmode" };
     static const juce::StringArray room  { "space", "revmix", "revdecay", "echo", "echotype", "echotime", "roomtone" };
     static const juce::StringArray stops { "glasslvl", "jacklvl", "pluckpos", "quill", "buff", "choirs", "comblvl", "tinehard", "tinedecay",
                                            "pipelvl", "pipereg", "pipeflue", "chiff", "pedal", "actlvl", "acttype", "actvar", "bglvl", "pedalnoise", "janissary" };
@@ -1133,7 +1190,7 @@ void HyaloProcessor::throwState()
 // then the whole is evened out in loudness.
 void HyaloProcessor::randomiseSection (const juce::StringArray& ids, const char* switchId)
 {
-    static const juce::StringArray never { "master", "mwidth", "mdepth", "level", "trim", "searchdist", "keeproom", "keepstops", "keeptuning", "figures", "sing", "idle", "janmode" };
+    static const juce::StringArray never { "master", "mwidth", "mdepth", "voices", "mpe", "latch", "level", "trim", "searchdist", "keeproom", "keepstops", "keeptuning", "figures", "sing", "idle", "janmode" };
     static const juce::StringArray levels { "glasslvl", "jacklvl", "comblvl", "pipelvl", "sand", "pendamt", "orramt", "actlvl", "dronelvl" };
     juce::StringArray use;
     for (const auto& id : ids) if (! never.contains (id) && ! id.endsWith ("on")) use.add (id);
@@ -1558,14 +1615,21 @@ void HyaloProcessor::hit (FAUSTFLOAT* zone)
 
 void HyaloProcessor::applyLinks()
 {
-    for (auto* vp : { &voices[0], &voices[1], &voices[2], &voices[3], &voices[4], &voices[5], &drones[0], &drones[1] })
-        for (auto& l : vp->links)
+    auto apply = [this] (Voice& v)
+    {
+        for (auto& l : v.links)
         {
             float x = l.value->load();
             if (l.mod >= 0) x = juce::jlimit (l.lo, l.hi, x + modNow[(size_t) l.mod]);
             if (l.onFlag != nullptr && l.onFlag->load() < 0.5f) x = 0.0f;
+            // MPE: a note's own pressure and slide take the place of the shared Pressure and Moisture
+            if (l.value == rawPressure && v.mpePressure >= 0.0f) x = v.mpePressure;
+            if (l.value == rawMoisture && v.mpeSlide >= 0.0f) x = v.mpeSlide;
             *l.zone = x;
         }
+    };
+    for (auto& v : voices) apply (v);
+    for (auto& v : drones) apply (v);
 }
 
 //==============================================================================
@@ -1578,6 +1642,10 @@ void HyaloProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     apvts.state.setProperty ("program", currentProgram, nullptr);
     apvts.state.setProperty ("thrown", thrown, nullptr);
+    juce::String map;
+    for (int c = 0; c < 128; ++c)
+        if (const int idx = ccMap[(size_t) c].load(); idx > 0) map << c << ":" << paramDefs()[(size_t) idx - 1].id << ";";
+    apvts.state.setProperty ("ccmap", map, nullptr);
     if (auto xml = apvts.copyState().createXml())
         copyXmlToBinary (*xml, destData);
 }
@@ -1590,6 +1658,14 @@ void HyaloProcessor::setStateInformation (const void* data, int sizeInBytes)
             apvts.replaceState (juce::ValueTree::fromXml (*xml));
             currentProgram = (int) apvts.state.getProperty ("program", 0);
             thrown = (int) apvts.state.getProperty ("thrown", 0);
+            for (auto& c : ccMap) c.store (0);
+            for (auto& item : juce::StringArray::fromTokens (apvts.state.getProperty ("ccmap").toString(), ";", ""))
+            {
+                const int c = item.upToFirstOccurrenceOf (":", false, false).getIntValue();
+                const auto id = item.fromFirstOccurrenceOf (":", false, false);
+                for (size_t k = 0; k < paramDefs().size(); ++k)
+                    if (id == paramDefs()[k].id && c >= 0 && c < 128) ccMap[(size_t) c].store ((int) k + 1);
+            }
             restoringState = true;
             loadMechanismState();
         }

@@ -178,6 +178,10 @@ namespace hy
         slider.setWantsKeyboardFocus (false);
         slider.setMouseClickGrabsKeyboardFocus (false);
         slider.setVelocityBasedMode (false);
+        // Shift-drag: relative and fine, a tenth of the normal travel
+        slider.setVelocityModeParameters (0.1, 1, 0.0, true, ModifierKeys::shiftModifier);
+        slider.onType = [this] { typeValue(); };
+        slider.onMenu = [this] { showMenu(); };
         slider.onValueChange = [this] { repaint(); };
         addAndMakeVisible (slider);
         attachment = std::make_unique<AudioProcessorValueTreeState::SliderAttachment> (apvts, id, slider);
@@ -208,9 +212,73 @@ namespace hy
         return rg.interval >= 1.0f && (rg.end - rg.start) <= 16.0f && paramId != "every" && paramId != "gradus";
     }
 
+    void Row::mouseDoubleClick (const MouseEvent&) { if (! isChoice()) typeValue(); }
+
+    // the value as text, typed over in place; Return sets it, Escape or a click elsewhere leaves it
+    void Row::typeValue()
+    {
+        if (param == nullptr) return;
+        entry = std::make_unique<TextEditor>();
+        entry->setFont (sans (11.0f));
+        entry->setJustification (Justification::centredRight);
+        entry->setColour (TextEditor::backgroundColourId, col::well);
+        entry->setColour (TextEditor::textColourId, col::text);
+        entry->setColour (TextEditor::outlineColourId, col::edge);
+        entry->setColour (TextEditor::focusedOutlineColourId, col::accent);
+        entry->setText (param->getCurrentValueAsText(), false);
+        entry->selectAll();
+        auto r = getLocalBounds();
+        entry->setBounds (stacked ? r.withHeight (14).removeFromRight (70) : r.removeFromRight (valueWidth + 30));
+        addAndMakeVisible (*entry);
+        entry->grabKeyboardFocus();
+        auto done = [this] (bool apply)
+        {
+            if (entry == nullptr) return;
+            if (apply)
+            {
+                const float v = param->getValueForText (entry->getText().retainCharacters ("0123456789.-+"));
+                param->beginChangeGesture(); param->setValueNotifyingHost (jlimit (0.0f, 1.0f, v)); param->endChangeGesture();
+            }
+            MessageManager::callAsync ([sp = SafePointer<Row> (this)] { if (sp) { sp->entry.reset(); sp->repaint(); } });
+        };
+        entry->onReturnKey = [done] { done (true); };
+        entry->onEscapeKey = [done] { done (false); };
+        entry->onFocusLost = [done] { done (false); };
+    }
+
+    // right-click: tie the control to a MIDI controller, or untie it
+    void Row::showMenu()
+    {
+        if (param == nullptr || state == nullptr) return;
+        auto* proc = dynamic_cast<HyaloProcessor*> (&state->processor);
+        if (proc == nullptr) return;
+        int index = -1;
+        for (size_t k = 0; k < HyaloProcessor::paramDefs().size(); ++k) if (paramId == HyaloProcessor::paramDefs()[k].id) index = (int) k;
+        if (index < 0) return;
+        const int cc = proc->ccFor (index);
+        PopupMenu m;
+        m.addItem (1, "Learn MIDI controller");
+        m.addItem (2, cc >= 0 ? "Forget controller " + String (cc) : String ("No controller"), cc >= 0);
+        m.addItem (3, "Reset to default");
+        m.showMenuAsync (PopupMenu::Options().withTargetComponent (this), [proc, index, cc, sp = SafePointer<Row> (this)] (int r)
+        {
+            if (! sp) return;
+            if (r == 1) proc->learnParam.store (index);
+            if (r == 2 && cc >= 0) proc->ccMap[(size_t) cc].store (0);
+            if (r == 3) { auto* p = sp->param; p->beginChangeGesture(); p->setValueNotifyingHost (p->getDefaultValue()); p->endChangeGesture(); }
+        });
+    }
+
     void Row::mouseDown (const MouseEvent& e)
     {
+        if (e.mods.isPopupMenu()) { showMenu(); return; }
         if (! isChoice()) return;
+        if (e.mods.isAltDown())   // Option-click: back to the default
+        {
+            param->beginChangeGesture(); param->setValueNotifyingHost (param->getDefaultValue()); param->endChangeGesture();
+            repaint();
+            return;
+        }
         const auto& rg = param->getNormalisableRange();
         const int n = (int) std::round ((rg.end - rg.start) / rg.interval) + 1;
         int i = (int) std::round ((param->convertFrom0to1 (param->getValue()) - rg.start) / rg.interval);
@@ -254,6 +322,7 @@ namespace hy
         if (id == "idle" && off ("dronelvl") && off ("roomtone") && off ("bglvl") && off ("pedalnoise")) return "Nothing at rest";
         if (id == "dronewidth" && v ("dronefifth") < 0.5f) return "Fifth off";
         if (id == "chance" && v ("seqmode") > 0.5f) return "Barrels mode only";
+        if (id == "latch" && v ("figures") < 0.5f) return "Figures off";
         if ((id == "strict" || id == "florid" || id == "syllable" || id == "sing") && off ("arkdepth")) return "Depth at 0";
         if ((id == "keeproom" || id == "keepstops" || id == "keeptuning") && off ("searchdist")) return "Reach at 0";
         return {};
@@ -292,6 +361,8 @@ namespace hy
             else if (paramId == "echodiv") { static const char* ed[9] = { "Free", "1/32", "1/16", "1/8", "1/8 dotted", "1/4", "1/4 dotted", "1/2", "1/1" }; v = ed[jlimit (0, 8, roundToInt (x))]; }
             else if (paramId == "janinst") { static const char* ji[5] = { "Split across keys", "Bass drum", "Cymbal", "Triangle", "Cannon" }; v = ji[jlimit (0, 4, roundToInt (x))]; }
             else if (paramId == "idle") v = x < 0.5f ? "Sounding" : "Silent";
+            else if (paramId == "voices") { static const char* vn[5] = { "4", "6", "8", "12", "16" }; v = vn[jlimit (0, 4, roundToInt (x))]; }
+            else if (paramId == "mpe" || paramId == "latch") v = x > 0.5f ? "On" : "Off";
             else if (paramId == "keeproom" || paramId == "keepstops" || paramId == "keeptuning") v = x > 0.5f ? "Fixed" : "Thrown";
             else if (paramId == "florid") v = x < 0.5f ? "Simple" : "Florid";
             else if (paramId == "echotype") { static const char* et[4] = { "Plain", "St Paul's", "Simonetta", "Gol Gumbaz" }; v = et[jlimit (0, 3, roundToInt (x))]; }
@@ -1076,8 +1147,9 @@ HeaderBar::~HeaderBar()
     proc.apvts.removeParameterListener ("droneon", this);
 }
 
-void HeaderBar::startNaming()
+void HeaderBar::startNaming (bool search)
 {
+    searching = search;
     nameField = std::make_unique<TextEditor>();
     nameField->setFont (sans (12.0f));
     nameField->setColour (TextEditor::backgroundColourId, col::inset);
@@ -1085,8 +1157,8 @@ void HeaderBar::startNaming()
     nameField->setColour (TextEditor::outlineColourId, col::label);
     nameField->setColour (TextEditor::focusedOutlineColourId, col::text);
     nameField->setColour (CaretComponent::caretColourId, col::text);
-    nameField->setTextToShowWhenEmpty ("Name, then Return", col::mid);
-    nameField->setText (proc.thrown > 0 ? String() : proc.currentDisplayName(), false);
+    nameField->setTextToShowWhenEmpty (search ? "Find, then Return" : "Name, then Return", col::mid);
+    nameField->setText (search || proc.thrown > 0 ? String() : proc.currentDisplayName(), false);
     nameField->setReturnKeyStartsNewLine (false);
     nameField->onReturnKey = [this] { endNaming (true); };
     nameField->onEscapeKey = [this] { endNaming (false); };
@@ -1108,9 +1180,27 @@ void HeaderBar::endNaming (bool save)
         if (! sp || sp->nameField == nullptr) return;
         sp->nameField->setWantsKeyboardFocus (false);
         sp->nameField.reset();
-        if (save) sp->proc.saveUserPreset (text);
+        if (save && sp->searching) sp->showFound (text);
+        else if (save) sp->proc.saveUserPreset (text);
         sp->repaint();
     });
+}
+
+// the presets whose name or folder holds every word of the query
+void HeaderBar::showFound (const String& query)
+{
+    const auto words = StringArray::fromTokens (query.trim(), " ", "");
+    PopupMenu m;
+    for (int i = 0; i < proc.getNumPrograms(); ++i)
+    {
+        const auto text = HyaloProcessor::getProgramFolder (i) + " " + proc.getProgramName (i);
+        bool all = true;
+        for (auto& w : words) if (! text.containsIgnoreCase (w)) all = false;
+        if (all) m.addItem (i + 1, HyaloProcessor::getProgramFolder (i) + " / " + proc.getProgramName (i), true, i == proc.getCurrentProgram());
+    }
+    if (m.getNumItems() == 0) m.addItem (-1, "None found", false);
+    m.showMenuAsync (PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (presetBox)),
+                     [sp = SafePointer<HeaderBar> (this)] (int r) { if (sp && r > 0) { sp->proc.setCurrentProgram (r - 1); sp->repaint(); } });
 }
 
 void HeaderBar::parameterChanged (const String&, float)
@@ -1147,10 +1237,7 @@ void HeaderBar::setMaster (int x)
 
 void HeaderBar::mouseDrag (const MouseEvent& e) { if (meterBox.contains (e.getMouseDownPosition())) setMaster (e.getPosition().x); }
 
-void HeaderBar::mouseDoubleClick (const MouseEvent& e)
-{
-    if (meterBox.contains (e.getPosition())) if (auto* p = proc.apvts.getParameter ("master")) { p->setValueNotifyingHost (p->convertTo0to1 (0.0f)); repaint(); }
-}
+void HeaderBar::mouseDoubleClick (const MouseEvent&) {}
 
 void HeaderBar::paint (Graphics& g)
 {
@@ -1248,7 +1335,9 @@ void HeaderBar::paint (Graphics& g)
         // master volume: an index above the meter, dB beside it
         const float mv = proc.param ("master"), ux = (float) meterBox.getX() + (float) meterBox.getWidth() * (mv + 48.0f) / 54.0f;
         g.setColour (col::raisedLo); g.fillRect (Rectangle<float> (ux - 1.5f, (float) meterBox.getY() - 1.0f, 3.0f, (float) meterBox.getHeight() + 2.0f));
-        label (g, (mv > 0 ? "+" : "") + String (mv, 1) + " dB", { (float) meterBox.getX() - 64.0f, (float) meterBox.getY(), 58.0f, (float) meterBox.getHeight() }, Justification::centredRight, col::raisedLo, sans (10.0f));
+        const auto lab = Rectangle<float> ((float) meterBox.getX() - 64.0f, (float) meterBox.getY(), 58.0f, (float) meterBox.getHeight());
+        label (g, (mv > 0 ? "+" : "") + String (mv, 1) + " dB", lab.withTrimmedBottom (lab.getHeight() * 0.5f), Justification::centredRight, col::raisedLo, sans (10.0f));
+        label (g, "CPU " + String (roundToInt (100.0f * proc.uiCpu.load())) + "%", lab.withTrimmedTop (lab.getHeight() * 0.5f), Justification::centredRight, col::raisedLo.withAlpha (0.7f), sans (9.0f));
     }
     auto toW = [] (float pk) { return jlimit (0.0f, 1.0f, (Decibels::gainToDecibels (pk, -60.0f) + 60.0f) / 60.0f); };
     auto m = meterBox.toFloat();
@@ -1300,6 +1389,10 @@ void HeaderBar::mouseDown (const MouseEvent& e)
     else if (presetBox.contains (pos))
     {
         PopupMenu m, sub, favs;
+        m.addItem (900001, "Find");
+        m.addItem (900002, "Undo", canUndo && canUndo());
+        m.addItem (900003, "Redo", canRedo && canRedo());
+        m.addSeparator();
         for (int i = 0; i < n; ++i)
             if (proc.isFavourite (i)) favs.addItem (i + 1, proc.getProgramName (i), true, i == proc.getCurrentProgram());
         m.addSubMenu ("Favourites", favs, favs.getNumItems() > 0);
@@ -1317,7 +1410,15 @@ void HeaderBar::mouseDown (const MouseEvent& e)
         }
         if (folder.isNotEmpty()) m.addSubMenu (folder, sub);
         m.showMenuAsync (PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (presetBox)),
-                         [sp = SafePointer<HeaderBar> (this)] (int r) { if (sp && r > 0) { sp->proc.setCurrentProgram (r - 1); sp->repaint(); } });
+                         [sp = SafePointer<HeaderBar> (this)] (int r)
+                         {
+                             if (! sp || r <= 0) return;
+                             if (r == 900001) sp->startNaming (true);
+                             else if (r == 900002) { if (sp->onUndo) sp->onUndo(); }
+                             else if (r == 900003) { if (sp->onRedo) sp->onRedo(); }
+                             else sp->proc.setCurrentProgram (r - 1);
+                             sp->repaint();
+                         });
     }
     else if (tuningBox.contains (pos))
     {
@@ -1338,7 +1439,11 @@ void HeaderBar::mouseDown (const MouseEvent& e)
                 sp->repaint();
             });
     }
-    else if (meterBox.contains (pos)) { setMaster (pos.x); }
+    else if (meterBox.contains (pos))
+    {
+        if (e.mods.isAltDown()) { if (auto* p = proc.apvts.getParameter ("master")) { p->beginChangeGesture(); p->setValueNotifyingHost (p->convertTo0to1 (0.0f)); p->endChangeGesture(); repaint(); } }
+        else setMaster (pos.x);
+    }
     else if (abBox.contains (pos))
     {
         const int i = jlimit (0, 2, (pos.x - abBox.getX()) * 3 / abBox.getWidth());
@@ -1379,7 +1484,7 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
     for (auto [id, l] : { std::pair<const char*, const char*> { "resonance", "Resonance" }, { "drift", "Drift" }, { "driftrate", "Rate" },
                           { "swell", "Overtone" }, { "overlvl", "Overtone level" }, { "third", "Tartini tone" }, { "treadle", "Treadle" } })
         spindle.addRow (std::make_unique<Row> (apvts, id, l));
-    for (auto [id, l] : { std::pair<const char*, const char*> { "case", "Case" }, { "bray", "Bray" }, { "glasslvl", "Glass" }, { "level", "Level" } })
+    for (auto [id, l] : { std::pair<const char*, const char*> { "case", "Case" }, { "bray", "Bray" }, { "glasslvl", "Glass" }, { "level", "Level" }, { "voices", "Voices" }, { "mpe", "MPE" } })
         casing.addRow (std::make_unique<Row> (apvts, id, l));
 
     using RowSpec = std::pair<const char*, const char*>;
@@ -1489,7 +1594,7 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
     barrels.segmented = std::make_unique<Segmented> (StringArray { "Barrels", "Dice" }, roundToInt (p.param ("seqmode")));
     barrels.segmented->onChange = [this] (int i) { beginP (proc.apvts, "seqmode"); setP (proc.apvts, "seqmode", (float) i); endP (proc.apvts, "seqmode"); };
     barrels.addAndMakeVisible (*barrels.segmented);
-    for (auto [id, l] : { std::pair<const char*, const char*> { "chance", "Chance" }, { "every", "Interval" }, { "gradus", "Gradus" }, { "bdepth", "Depth" }, { "figures", "Figures" } })
+    for (auto [id, l] : { std::pair<const char*, const char*> { "chance", "Chance" }, { "every", "Interval" }, { "gradus", "Gradus" }, { "bdepth", "Depth" }, { "figures", "Figures" }, { "latch", "Latch" } })
         barrels.addRow (std::make_unique<Row> (apvts, id, l));
     barrels.actionText = {};
     barrels.onAction = [this] { proc.repinInterior(); };
@@ -2129,10 +2234,56 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
     lastStrict = p.param ("strict") > 0.5f;
 
     setResizable (true, true);
-    setResizeLimits (baseW * 2 / 3, baseH * 2 / 3, baseW * 3 / 2, baseH * 3 / 2);
+    setResizeLimits (baseW * 3 / 4, baseH * 3 / 4, baseW * 2, baseH * 2);
     if (auto* c = getConstrainer()) c->setFixedAspectRatio ((double) baseW / baseH);
     setSize (baseW, baseH);
+    header.onUndo = [this] { undo(); };
+    header.onRedo = [this] { redo(); };
+    header.canUndo = [this] { return histPos > 0; };
+    header.canRedo = [this] { return histPos + 1 < (int) history.size(); };
+    history.push_back (settingsNow());
+    histPos = 0;
+    addMouseListener (this, true);   // every click anywhere marks a possible change to record
     startTimerHz (30);
+}
+
+void HyaloEditor::mouseDown (const MouseEvent&) { touched = true; touchedAt = time; }
+
+std::vector<float> HyaloEditor::settingsNow() const
+{
+    std::vector<float> v;
+    for (auto* p : proc.getParameters()) v.push_back (p->getValue());
+    return v;
+}
+
+void HyaloEditor::recordIfChanged()
+{
+    auto now = settingsNow();
+    const auto& last = history[(size_t) histPos];
+    bool differs = now.size() != last.size();
+    for (size_t i = 0; ! differs && i < now.size(); ++i) differs = std::abs (now[i] - last[i]) > 1.0e-5f;
+    if (differs)
+    {
+        history.resize ((size_t) histPos + 1);
+        history.push_back (std::move (now));
+        if (history.size() > 200) history.erase (history.begin());
+        histPos = (int) history.size() - 1;
+        touched = false;
+    }
+    else if (time - touchedAt > 10.0f) touched = false;   // a click that changed nothing
+}
+
+void HyaloEditor::restoreSettings (const std::vector<float>& v)
+{
+    auto params = proc.getParameters();
+    for (size_t i = 0; i < v.size() && i < (size_t) params.size(); ++i)
+        if (std::abs (params[(int) i]->getValue() - v[i]) > 1.0e-6f)
+        {
+            params[(int) i]->beginChangeGesture();
+            params[(int) i]->setValueNotifyingHost (v[i]);
+            params[(int) i]->endChangeGesture();
+        }
+    touched = false;
 }
 
 HyaloEditor::~HyaloEditor() { stopTimer(); }
@@ -2189,6 +2340,9 @@ void HyaloEditor::showPage (int pg)
 void HyaloEditor::timerCallback()
 {
     time += 1.0f / 30.0f;
+    if (touched && ! ModifierKeys::currentModifiers.isAnyMouseButtonDown() && time - touchedAt > 0.25f
+        && std::fmod (time, 0.25f) < 1.0f / 30.0f)
+        recordIfChanged();
     glass.time = time;
     glass.repaint();
     spindle.repaint();

@@ -62,6 +62,20 @@ namespace hy
                                juce::Slider::SliderStyle, juce::Slider&) override;
     };
 
+    // A slider that follows the host's conventions: Option-click resets, Shift-drag moves in fine steps,
+    // double-click opens the value for typing, right-click offers MIDI learn
+    class RowSlider : public juce::Slider
+    {
+    public:
+        std::function<void()> onType, onMenu;
+        void mouseDown (const juce::MouseEvent& e) override
+        {
+            if (e.mods.isPopupMenu()) { if (onMenu) onMenu(); return; }
+            juce::Slider::mouseDown (e);
+        }
+        void mouseDoubleClick (const juce::MouseEvent&) override { if (onType) onType(); }
+    };
+
     // One labelled horizontal slider: label | track | value.
     class Row : public juce::Component
     {
@@ -77,7 +91,10 @@ namespace hy
         void setStacked (bool s) { stacked = s; resized(); repaint(); }
         bool isChoice() const;
         void mouseDown (const juce::MouseEvent&) override;
+        void mouseDoubleClick (const juce::MouseEvent&) override;
         const juce::String& getParamId() const { return paramId; }
+        void showMenu();
+        void typeValue();
         // a setting that cannot be heard in the present configuration is shown faint, with the reason in place of its value
         void refreshActive();
         void setSectionOn (bool on) { if (on != sectionOn) { sectionOn = on; applyAlpha(); } }
@@ -85,8 +102,9 @@ namespace hy
     private:
         juce::AudioProcessorValueTreeState* state = nullptr;
         juce::String label, staticValue, paramId, why;
-        juce::Slider slider;
+        RowSlider slider;
         RowLook look;
+        std::unique_ptr<juce::TextEditor> entry;
         std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> attachment;
         juce::RangedAudioParameter* param = nullptr;
         int labelWidth = 64, valueWidth = 40;
@@ -223,14 +241,18 @@ public:
     void mouseDoubleClick (const juce::MouseEvent&) override;
     void setMaster (int x);
     std::function<void (int)> onPage;
+    std::function<void()> onUndo, onRedo;
+    std::function<bool()> canUndo, canRedo;
     int page = 0;
 private:
     void parameterChanged (const juce::String&, float) override;
     HyaloProcessor& proc;
     juce::Rectangle<int> presetBox, prevArrow, nextArrow, tuningBox, abBox, meterBox, pageBox, throwBox, saveBox, droneBox, starBox;
     std::unique_ptr<juce::TextEditor> nameField;   // shown only while naming a preset to save
-    void startNaming();
+    void startNaming (bool search = false);
     void endNaming (bool save);
+    bool searching = false;   // the field is finding a preset, not naming one
+    void showFound (const juce::String& query);
 };
 
 //==============================================================================
@@ -262,6 +284,19 @@ private:
     void showPage (int);
     std::vector<Module*> allModules();
     float time = 0.0f;
+    // Undo and redo: the whole set of settings as it stood after each thing you did
+    std::vector<std::vector<float>> history;
+    int histPos = -1;
+    bool touched = false;
+    float touchedAt = 0.0f;
+    std::vector<float> settingsNow() const;
+    void recordIfChanged();
+    void restoreSettings (const std::vector<float>&);
+public:
+    void mouseDown (const juce::MouseEvent&) override;
+    void undo() { if (histPos > 0) restoreSettings (history[(size_t) --histPos]); }
+    void redo() { if (histPos + 1 < (int) history.size()) restoreSettings (history[(size_t) ++histPos]); }
+private:
     bool lastStrict = true;
     std::vector<juce::Point<float>> trace;
     float spinAngle = 0.0f;

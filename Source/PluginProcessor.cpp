@@ -76,6 +76,8 @@ const std::vector<ParamDef>& HyaloProcessor::paramDefs()
         { "combd", "Comb Depth", "Comb Depth", 0.0f, 1.0f, 0.0f, -1.0f, "", true },
         { "pipew", "Pipes Width", "Pipes Width", 0.0f, 1.0f, 0.5f, -1.0f, "", true },
         { "piped", "Pipes Depth", "Pipes Depth", 0.0f, 1.0f, 0.0f, -1.0f, "", true },
+        { "mwidth",     "",                   "Width",                0.0f,  1.0f,  0.5f,  -1.0f,  "",   false },
+        { "mdepth",     "",                   "Depth",                0.0f,  1.0f,  0.0f,  -1.0f,  "",   false },
         { "trumpet",    "Trumpet",            "Trumpet",              0.0f,  1.0f,  0.0f,  -1.0f,  "",   true  },
         { "treadle",    "",                   "Treadle",              0.0f,  1.0f,  0.0f,  -1.0f,  "",   false },
         { "florid",     "",                   "Ark Style",            0.0f,  1.0f,  0.0f,  -1.0f,  "",   false },
@@ -557,6 +559,18 @@ void HyaloProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
             }
     }
 
+    // master width and depth for the whole instrument: width scales the side of the stereo image (0.5 as
+    // played, 0 mono, 1 twice as wide); depth sets it further back, losing highs and level to distance
+    {
+        const float w = 2.0f * param ("mwidth"), d = param ("mdepth");
+        const float fc = 18000.0f * std::pow (0.08f, d), a = std::exp (-2.0f * juce::MathConstants<float>::pi * fc / (float) sr), gd = 1.0f - 0.45f * d;
+        for (int i = 0; i < numSamples; ++i)
+        {
+            const float m = 0.5f * (L[i] + R[i]), sd = 0.5f * (L[i] - R[i]) * w;
+            if (d > 0.001f) { depthLp[0] = (1.0f - a) * (m + sd) + a * depthLp[0]; depthLp[1] = (1.0f - a) * (m - sd) + a * depthLp[1]; L[i] = depthLp[0] * gd; R[i] = depthLp[1] * gd; }
+            else { L[i] = m + sd; R[i] = m - sd; }
+        }
+    }
     // master volume: set by the player, never by a preset
     {
         const float mg = juce::Decibels::decibelsToGain (param ("master"), -48.0f);
@@ -1026,7 +1040,7 @@ void HyaloProcessor::throwState()
     const bool keepRoom = param ("keeproom") > 0.5f, keepStops = param ("keepstops") > 0.5f, keepTuning = param ("keeptuning") > 0.5f;
     if (history.empty()) history.push_back ({ apvts.copyState(), param ("morph") / 3.0f, juce::jlimit (0.0f, 1.0f, 0.5f * (param ("grit") + param ("pressure"))) });
 
-    static const juce::StringArray fixed { "master", "level", "trim", "searchdist", "keeproom", "keepstops", "keeptuning", "freeze", "strict", "figures", "sing", "idle", "janmode" };
+    static const juce::StringArray fixed { "master", "mwidth", "mdepth", "level", "trim", "searchdist", "keeproom", "keepstops", "keeptuning", "freeze", "strict", "figures", "sing", "idle", "janmode" };
     static const juce::StringArray room  { "space", "revmix", "revdecay", "echo", "echotype", "echotime", "roomtone" };
     static const juce::StringArray stops { "glasslvl", "jacklvl", "pluckpos", "quill", "buff", "choirs", "comblvl", "tinehard", "tinedecay",
                                            "pipelvl", "pipereg", "pipeflue", "chiff", "pedal", "actlvl", "acttype", "actvar", "bglvl", "pedalnoise", "janissary" };
@@ -1066,7 +1080,7 @@ void HyaloProcessor::throwState()
 // then the whole is evened out in loudness.
 void HyaloProcessor::randomiseSection (const juce::StringArray& ids, const char* switchId)
 {
-    static const juce::StringArray never { "master", "level", "trim", "searchdist", "keeproom", "keepstops", "keeptuning", "figures", "sing", "idle", "janmode" };
+    static const juce::StringArray never { "master", "mwidth", "mdepth", "level", "trim", "searchdist", "keeproom", "keepstops", "keeptuning", "figures", "sing", "idle", "janmode" };
     static const juce::StringArray levels { "glasslvl", "jacklvl", "comblvl", "pipelvl", "sand", "pendamt", "orramt", "actlvl", "dronelvl" };
     juce::StringArray use;
     for (const auto& id : ids) if (! never.contains (id) && ! id.endsWith ("on")) use.add (id);

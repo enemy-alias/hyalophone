@@ -206,6 +206,7 @@ private:
     float bendRatio = 1.0f;
     float idleGain = 1.0f;
     float masterGain = 1.0f;
+    float depthLp[2] = { 0.0f, 0.0f };
     static constexpr float loudnessReference = 0.0700f;   // Hyalus at its trim: -23.1 LU on the test phrase
     float droneLp[2][2] = { { 0.0f, 0.0f }, { 0.0f, 0.0f } };
     bool sustainDown = false;

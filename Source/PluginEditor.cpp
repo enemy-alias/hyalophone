@@ -1290,7 +1290,7 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
     for (auto [id, l] : { std::pair<const char*, const char*> { "resonance", "Resonance" }, { "drift", "Drift" }, { "driftrate", "Rate" },
                           { "swell", "Overtone" }, { "overlvl", "Overtone level" }, { "third", "Tartini tone" }, { "treadle", "Treadle" } })
         spindle.addRow (std::make_unique<Row> (apvts, id, l));
-    for (auto [id, l] : { std::pair<const char*, const char*> { "case", "Case" }, { "bray", "Bray" }, { "glasslvl", "Glass" }, { "glassw", "Width" }, { "glassd", "Depth" }, { "level", "Level" } })
+    for (auto [id, l] : { std::pair<const char*, const char*> { "case", "Case" }, { "bray", "Bray" }, { "glasslvl", "Glass" }, { "level", "Level" } })
         casing.addRow (std::make_unique<Row> (apvts, id, l));
 
     using RowSpec = std::pair<const char*, const char*>;
@@ -1298,11 +1298,11 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
     {
         for (auto [id, l] : specs) m.addRow (std::make_unique<Row> (apvts, id, l));
     };
-    fill (jacks, { { "jacklvl", "Level" }, { "choirs", "Choirs" }, { "pluckpos", "Position" }, { "quill", "Quill" }, { "buff", "Buff stop" }, { "jackw", "Width" }, { "jackd", "Depth" } });
-    fill (comb,  { { "comblvl", "Level" }, { "combstyle", "Bells" }, { "tinehard", "Hardness" }, { "tinedecay", "Decay" }, { "combw", "Width" }, { "combd", "Depth" } });
-    fill (pipes, { { "pipelvl", "Pipes" }, { "pipereg", "Register" }, { "pipeflue", "Flue" }, { "pipew", "Width" }, { "piped", "Depth" }, { "chiff", "Chiff" }, { "pedal", "Pedal 16ft" }, { "trumpet", "Trumpet" }, { "janissary", "Janissary" }, { "janinst", "Instrument" }, { "janmode", "Struck by" } });
+    fill (jacks, { { "jacklvl", "Level" }, { "choirs", "Choirs" }, { "pluckpos", "Position" }, { "quill", "Quill" }, { "buff", "Buff stop" } });
+    fill (comb,  { { "comblvl", "Level" }, { "combstyle", "Bells" }, { "tinehard", "Hardness" }, { "tinedecay", "Decay" } });
+    fill (pipes, { { "pipelvl", "Pipes" }, { "pipereg", "Register" }, { "pipeflue", "Flue" }, { "chiff", "Chiff" }, { "pedal", "Pedal 16ft" }, { "trumpet", "Trumpet" }, { "janissary", "Janissary" }, { "janinst", "Instrument" }, { "janmode", "Struck by" } });
     fill (noise, { { "acttype", "Action" }, { "actlvl", "Level" }, { "actvar", "Variation" }, { "bglvl", "Background" }, { "pedalnoise", "Pedal" } });
-    fill (room,  { { "space", "Space" }, { "revmix", "Mix" }, { "revdecay", "Decay" }, { "roomtone", "Room tone" }, { "echotype", "Echo" }, { "echo", "Echo level" }, { "echodiv", "Echo sync" }, { "echotime", "Echo time" }, { "echowarp", "Echo warp" } });
+    fill (room,  { { "mwidth", "Width" }, { "mdepth", "Depth" }, { "space", "Space" }, { "revmix", "Mix" }, { "revdecay", "Decay" }, { "roomtone", "Room tone" }, { "echotype", "Echo" }, { "echo", "Echo level" }, { "echodiv", "Echo sync" }, { "echotime", "Echo time" }, { "echowarp", "Echo warp" } });
     fill (sand,  { { "sand", "Level" }, { "grainms", "Grain size" }, { "density", "Density" }, { "scatter", "Scatter" }, { "gpitch", "Pitch" }, { "freeze", "Freeze" } });
     fill (pendulum, { { "pendamt", "Depth" }, { "pendrate", "Rate" }, { "pendlen", "Lower arm" }, { "pendswing", "Swing" } });
     fill (orrery, { { "orramt", "Depth" }, { "orryear", "Year" } });

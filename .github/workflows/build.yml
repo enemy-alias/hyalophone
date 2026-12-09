@@ -7,6 +7,8 @@ on:
 jobs:
   macos:
     runs-on: macos-latest
+    env:
+      HAS_CERT: ${{ secrets.MACOS_CERT_P12 != '' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -26,16 +28,54 @@ jobs:
           clang++ -O3 -std=c++17 -flto -Ibuild/faustgen -ISource tests/render_test.cpp -o build/render_test
           ./build/render_test
 
-      - name: Sign (ad hoc) and package
+      - name: Import Developer ID certificate
+        if: env.HAS_CERT == 'true'
+        env:
+          MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+        run: |
+          KC=$RUNNER_TEMP/sign.keychain-db
+          KCPW=$(uuidgen)
+          echo "$MACOS_CERT_P12" | base64 --decode > $RUNNER_TEMP/cert.p12
+          security create-keychain -p "$KCPW" "$KC"
+          security set-keychain-settings -lut 21600 "$KC"
+          security unlock-keychain -p "$KCPW" "$KC"
+          security import $RUNNER_TEMP/cert.p12 -P "$MACOS_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KC"
+          security set-key-partition-list -S apple-tool:,apple: -k "$KCPW" "$KC"
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          rm $RUNNER_TEMP/cert.p12
+          echo "SIGN_ID=$(security find-identity -v -p codesigning "$KC" | grep 'Developer ID Application' | head -1 | awk '{print $2}')" >> $GITHUB_ENV
+
+      - name: Sign and package
         run: |
           COMP=$(find build -name "HYALOPHONE.component" -type d -path "*artefacts*" | head -1)
-          echo "component: $COMP"
-          codesign --force --deep -s - "$COMP"
+          VST=$(find build -name "HYALOPHONE.vst3" -type d -path "*artefacts*" | head -1)
+          echo "component: $COMP"; echo "vst3: $VST"
+          echo "COMP=$COMP" >> $GITHUB_ENV; echo "VST=$VST" >> $GITHUB_ENV
+          if [ -n "$SIGN_ID" ]; then
+            for B in "$COMP" "$VST"; do codesign --force --deep --options runtime --timestamp -s "$SIGN_ID" "$B"; codesign --verify --strict --verbose=2 "$B"; done
+          else
+            for B in "$COMP" "$VST"; do codesign --force --deep -s - "$B"; done
+          fi
           mkdir -p dist
           ditto -c -k --keepParent "$COMP" dist/HYALOPHONE-AU.zip
-          VST=$(find build -name "HYALOPHONE.vst3" -type d -path "*artefacts*" | head -1)
-          echo "vst3: $VST"
-          codesign --force --deep -s - "$VST"
+          ditto -c -k --keepParent "$VST" dist/HYALOPHONE-VST3.zip
+
+      - name: Notarise and staple
+        if: env.SIGN_ID != ''
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          for Z in dist/HYALOPHONE-AU.zip dist/HYALOPHONE-VST3.zip; do
+            xcrun notarytool submit "$Z" --apple-id "$APPLE_ID" --password "$APPLE_APP_PASSWORD" --team-id "$APPLE_TEAM_ID" --wait --timeout 30m
+          done
+          xcrun stapler staple "$COMP"
+          xcrun stapler staple "$VST"
+          spctl -a -vvv -t install "$COMP" || true
+          rm dist/*.zip
+          ditto -c -k --keepParent "$COMP" dist/HYALOPHONE-AU.zip
           ditto -c -k --keepParent "$VST" dist/HYALOPHONE-VST3.zip
 
       - name: Validate with auval

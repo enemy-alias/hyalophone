@@ -232,7 +232,7 @@ namespace hy
             { "bdepth", "Amount: how far the barrel pins move the finger and body settings at each step." },
             { "figures", "Arpeggiate keys: held keys are played as patterns in time with the project, instead of sounding directly." },
             { "latch", "Latch: the pattern keeps playing after you let go of the keys, until you play a new chord." },
-            { "dicebias", "Dice weight: 5 is fair dice. Lower favours rare outer results; higher favours the common middle ones." },
+            { "dicebias", "Dice weight: 5 is fair dice. Lower favours rare outer sums; higher favours the common middle ones. Also used by Barrels when Step order is By dice." },
             { "tpm", "Rotation speed: barrel steps follow the bars at 0; above 0 the barrels turn at their own speed, independent of tempo." },
             { "shift", "Change knock: a wooden knock each time the barrels change step." },
             { "arkon", "Ark: the text you type shapes the tone and rhythm, one syllable at a time." },
@@ -328,9 +328,9 @@ namespace hy
         g.setColour (accent.withAlpha (hot ? 1.0f : 0.85f)); g.fillRect (Rectangle<float> (x0, cy - 1.5f, px - x0, 3.0f));
         g.setColour (col::faint);
         for (int i = 0; i <= 10; ++i)
-            g.fillRect (Rectangle<float> (std::round (x0 + (x1 - x0) * (float) i / 10.0f), cy + 3.0f, 1.0f, i % 5 == 0 ? 3.0f : 1.5f));
+            g.fillRect (Rectangle<float> (std::round (x0 + (x1 - x0) * (float) i / 10.0f), cy + 2.5f, 1.0f, i % 5 == 0 ? 2.5f : 1.0f));
         g.setColour (hot ? col::mark : col::index);
-        g.fillRect (Rectangle<float> (std::round (px) - 1.5f, cy - 5.5f, 3.0f, 11.0f));
+        g.fillRect (Rectangle<float> (std::round (px) - 1.5f, cy - 4.5f, 3.0f, 9.0f));
     }
 
     //==========================================================================
@@ -459,7 +459,7 @@ namespace hy
     }
 
     // a stepped row: the arrows at either end, the steps between them
-    Rectangle<float> Row::stepArea() const { return getLocalBounds().toFloat().withTrimmedTop (15.0f).withHeight (11.0f); }
+    Rectangle<float> Row::stepArea() const { return getLocalBounds().toFloat().withTrimmedTop (13.0f).withHeight (9.0f); }
 
     void Row::mouseDown (const MouseEvent& e)
     {
@@ -485,7 +485,7 @@ namespace hy
     void Row::resized()
     {
         slider.setVisible (! isChoice());
-        slider.setBounds (getLocalBounds().withTrimmedTop (13));
+        slider.setBounds (getLocalBounds().withTrimmedTop (12));
     }
 
     // What a setting needs before it can be heard, as an instruction naming the control to change
@@ -562,7 +562,7 @@ namespace hy
     void Row::paint (Graphics& g)
     {
         auto r = getLocalBounds().toFloat();
-        const auto top = r.withHeight (14.0f);
+        const auto top = r.withHeight (13.0f);
         hy::label (g, label, top, Justification::centredLeft, col::label, sans (11.0f));
         const float lw = (float) GlyphArrangement::getStringWidthInt (sans (11.0f), label);
         if (movedBy != 0)
@@ -587,7 +587,7 @@ namespace hy
             const bool down = pressing && pressedSide == side;
             if (down) { g.setColour (col::text.withAlpha (0.18f)); g.fillRect (b); }
             const float cx = b.getCentreX(), cy = b.getCentreY(), d = (float) side;
-            Path chev; chev.startNewSubPath (cx - 2.0f * d, cy - 4.0f); chev.lineTo (cx + 2.0f * d, cy); chev.lineTo (cx - 2.0f * d, cy + 4.0f);
+            Path chev; chev.startNewSubPath (cx - 2.0f * d, cy - 3.5f); chev.lineTo (cx + 2.0f * d, cy); chev.lineTo (cx - 2.0f * d, cy + 3.5f);
             const bool canMove = side < 0 ? now > 0 : now < steps - 1;
             g.setColour (! canMove ? col::faint : (b.contains (mp) || down) ? col::mark : col::text);
             g.strokePath (chev, PathStrokeType (1.6f, PathStrokeType::mitered, PathStrokeType::butt));
@@ -707,11 +707,11 @@ void GlassView::paint (Graphics& g)
 {
     auto full = getLocalBounds().toFloat();
     drawRaised (g, full);
-    auto wellR = full.reduced (10.0f).withTrimmedTop (20.0f);
+    auto wellR = full.reduced (12.0f, 0.0f).withTrimmedTop (30.0f).withTrimmedBottom (12.0f);   // the modules' margins and title band
     drawWell (g, wellR);
     int sounding = 0;
     for (size_t i = 0; i < HyaloProcessor::numVoices; ++i) if (proc.uiNote[i].load() >= 0) ++sounding;
-    label (g, "Glasses: notes sounding", { 12, 2, 300, 16 }, Justification::centredLeft, col::text, sans (11.0f, true));
+    label (g, "Glasses: notes sounding", { 12, 4, 300, 20 }, Justification::centredLeft, col::text, sans (11.0f, true));
     juce::ignoreUnused (sounding);
     Graphics::ScopedSaveState save (g);
     g.reduceClipRegion (wellR.toNearestInt());
@@ -842,7 +842,7 @@ void GlassView::paint (Graphics& g)
     }
 
     // note table
-    const float tx = 380.0f;
+    const float tx = r.getWidth() - 360.0f - 12.0f;
     auto head = sans (10.0f);
     label (g, "Note", { tx, 16, 60, 14 }, Justification::centredLeft, col::wMid, head);
     label (g, "Hz", { tx + 60, 16, 60, 14 }, Justification::centredRight, col::wMid, head);
@@ -1028,23 +1028,24 @@ void BodyPanel::updateFigure()
 
 void BodyPanel::resized()
 {
-    auto r = getLocalBounds().reduced (10, 0);
+    auto r = getLocalBounds().reduced (12, 0);
     r.removeFromTop (30);
-    tileArea = r.removeFromTop (102).toFloat();
-    material.setBounds (r.removeFromTop (32));
-    r.removeFromTop (6);
-    const int rowPitch = jmin (32, (r.getHeight() - 8) / jmax (1, (int) rows.size()));
+    tileArea = r.removeFromTop (90).toFloat();
+    r.removeFromTop (8);
+    material.setBounds (r.removeFromTop (22));      // rows 22 high and figures 8 above them, as in every module
+    r.removeFromTop (8);
+    const int rowPitch = 22;
     auto lower = r.removeFromTop ((int) rows.size() * rowPitch);
-    chladniArea = lower.removeFromLeft (140).withHeight (132).toFloat();
-    lower.removeFromLeft (14);
+    chladniArea = lower.removeFromLeft (lower.getHeight()).toFloat();
+    lower.removeFromLeft (12);
     for (auto& row : rows) row->setBounds (lower.removeFromTop (rowPitch));
 }
 
 // the layer bar of body k: the level at which that body sounds whatever the Class setting
 Rectangle<float> BodyPanel::layerBar (int k) const
 {
-    const float w = (tileArea.getWidth() - 24.0f) / 4.0f;
-    return { tileArea.getX() + (w + 8.0f) * (float) k, tileArea.getY() + 88.0f, w, 12.0f };
+    const float w = (tileArea.getWidth() - 36.0f) / 4.0f;
+    return { tileArea.getX() + (w + 12.0f) * (float) k, tileArea.getY() + 78.0f, w, 12.0f };
 }
 
 static const char* layerIds[4] = { "laybell", "laymemb", "layrod", "laytongue" };
@@ -1053,7 +1054,7 @@ void BodyPanel::mouseDown (const MouseEvent& e)
 {
     for (int k = 0; k < 4; ++k)
         if (layerBar (k).contains (e.position)) { dragging = 10 + k; beginP (proc.apvts, layerIds[k]); mouseDrag (e); return; }
-    dragging = tileArea.withHeight (70.0f).contains (e.position) ? 1 : chladniArea.contains (e.position) ? 2 : 0;
+    dragging = tileArea.withHeight (60.0f).contains (e.position) ? 1 : chladniArea.contains (e.position) ? 2 : 0;
     if (dragging == 1) { beginP (proc.apvts, "morph"); }
     if (dragging == 2) { beginP (proc.apvts, "chladni"); beginP (proc.apvts, "chexp"); }
     mouseDrag (e);
@@ -1064,8 +1065,8 @@ void BodyPanel::mouseDrag (const MouseEvent& e)
     if (dragging == 1)
     {
         // tile centres are the pure materials, between them the blends
-        const float w = (tileArea.getWidth() - 24.0f) / 4.0f;
-        const float u = (e.position.x - tileArea.getX() - w * 0.5f) / (w + 8.0f);
+        const float w = (tileArea.getWidth() - 36.0f) / 4.0f;
+        const float u = (e.position.x - tileArea.getX() - w * 0.5f) / (w + 12.0f);
         setP (proc.apvts, "morph", jlimit (0.0f, 3.0f, u));
     }
     else if (dragging >= 10)
@@ -1092,16 +1093,16 @@ void BodyPanel::mouseUp (const MouseEvent&)
 void BodyPanel::paint (Graphics& g)
 {
     drawRaised (g, getLocalBounds().toFloat());
-    label (g, "Body material", { 12, 2, 200, 16 }, Justification::centredLeft, col::text, sans (11.0f, true));
+    label (g, "Body material", { 12, 4, 200, 20 }, Justification::centredLeft, col::text, sans (11.0f, true));
 
     const float morph = proc.param ("morph");
-    const float w = (tileArea.getWidth() - 24.0f) / 4.0f;
+    const float w = (tileArea.getWidth() - 36.0f) / 4.0f;
     // Chladni's classes of sounding body (Die Akustik, Leipzig, 1802), each with the instrument it is taken from
     static const char* names[4] = { "Bell", "Membrane", "Rod", "Tongue" };
     static const char* kinds[4] = { "Armonica glass", "Water surface", "Coiled steel", "Free reed" };
     for (int i = 0; i < 4; ++i)
     {
-        auto t = Rectangle<float> (tileArea.getX() + (w + 8.0f) * (float) i, tileArea.getY(), w, 58.0f);
+        auto t = Rectangle<float> (tileArea.getX() + (w + 12.0f) * (float) i, tileArea.getY(), w, 48.0f);
         drawWell (g, t);
         const float lay = proc.param (layerIds[i]);
         const float wt = jmax (0.0f, 1.0f - std::abs (morph - (float) i), lay), op = jmax (0.22f, wt);
@@ -1222,7 +1223,6 @@ void BodyPanel::paint (Graphics& g)
         }
         figureText = "Sand pattern, mode " + String (n) + " by " + String (m);
     }
-    label (g, figureText, { chladniArea.getX(), chladniArea.getBottom() + 4.0f, 160.0f, 14.0f }, Justification::centredLeft, col::mid, sans (9.0f));
 }
 
 //==============================================================================
@@ -1294,14 +1294,13 @@ void Module::resized()
     // every module the same: title band, a figure, then rows of one height
     auto r = getLocalBounds().reduced (12, 0);
     r.removeFromTop (30);
-    const int extras = (segmented ? 30 : 0) + (field ? 34 : 0) + 8 + 6;
-    const int rh = 25;
-    const int fit = r.getHeight() - extras - (int) rows.size() * rh;
-    glyphArea = r.removeFromTop (jmax (40, jmin (jmin (133, roundToInt ((float) r.getWidth() / 1.618f)), fit))).toFloat();
+    const int rh = 22;
+    glyphArea = r.removeFromTop (glyphFixed).toFloat();
     r.removeFromTop (8);
     if (segmented) { segmented->setBounds (r.removeFromTop (24)); r.removeFromTop (6); }
-    if (field)     { field->setBounds (r.removeFromTop (28)); r.removeFromTop (6); }
     for (auto& row : rows) row->setBounds (r.removeFromTop (rh));
+    // a text field goes under the rows, so the rows start on the same line as in the other modules
+    if (field)     { r.removeFromTop (8); field->setBounds (r.removeFromTop (28)); }
 }
 
 // a die showing one face, 1 to 6
@@ -1499,31 +1498,31 @@ void HeaderBar::parameterChanged (const String&, float)
 
 void HeaderBar::resized()
 {
-    // one row of keys, all 28 high, set 8 apart; A, the blend, B, Width, Depth and the meter close the row at the right
-    const int cy = 10, h = 28, gap = 8;
-    int x = 150;
-    auto place = [&] (int w) { Rectangle<int> b (x, cy, w, h); x += w + gap; return b; };
-    pageBox   = place (170);
-    presetBox = place (236);
+    // the header keys sit on the modules' grid: five columns of 240 with 12 between, each column split
+    // into halves (114) and quarters (51) with the same 12 between them
+    const int y = 10, h = 28, gap = 12, colW = 240, half = (colW - gap) / 2, quarter = (half - gap) / 2;
+    auto col = [&] (int i) { return 16 + i * (colW + gap); };
+    meterBox  = { col (0) + half + gap, y, half, h };
+    pageBox   = { col (1), y, colW, h };
+    presetBox = { col (2), y, colW, h };
     prevArrow = presetBox.withWidth (24);
     nextArrow = presetBox.withLeft (presetBox.getRight() - 24);
     starBox   = nextArrow.translated (-24, 0);
-    saveBox   = place (48);
-    throwBox  = place (36);
-    meterBox  = { getWidth() - 16 - 72, cy, 72, h };
-    depthBox  = { meterBox.getX() - 92 - 62, cy, 62, h };
-    widthBox  = { depthBox.getX() - 6 - 62, cy, 62, h };
-    abBox     = { widthBox.getX() - gap - 136, cy, 136, h };
-    aBox      = abBox.withWidth (24);
-    bBox      = abBox.withLeft (abBox.getRight() - 24);
-    blendBox  = abBox.withTrimmedLeft (26).withTrimmedRight (26);
-    tuningBox = { x, cy, abBox.getX() - gap - x, h };
+    saveBox   = { col (3), y, quarter, h };
+    throwBox  = { col (3) + quarter + gap, y, quarter, h };
+    tuningBox = { col (3) + half + gap, y, half, h };
+    abBox     = { col (4), y, half, h };
+    aBox      = abBox.withWidth (22);
+    bBox      = abBox.withLeft (abBox.getRight() - 22);
+    blendBox  = abBox.withTrimmedLeft (24).withTrimmedRight (24);
+    widthBox  = { col (4) + half + gap, y, quarter, h };
+    depthBox  = { widthBox.getRight() + gap, y, quarter, h };
     if (nameField != nullptr) nameField->setBounds (presetBox.reduced (2));
 }
 
 void HeaderBar::setMaster (int x)
 {
-    const float u = jlimit (0.0f, 1.0f, (float) (x - meterBox.getX()) / (float) meterBox.getWidth());
+    const float u = jlimit (0.0f, 1.0f, (float) (x - meterBox.getX() - 5) / (float) (meterBox.getWidth() - 10));
     if (auto* p = proc.apvts.getParameter ("master")) p->setValueNotifyingHost (p->convertTo0to1 (-48.0f + 54.0f * u));
     repaint();
 }
@@ -1575,7 +1574,7 @@ static void drawDieFace (Graphics& g, Rectangle<float> d, int face, Colour pip)
 void HeaderBar::paint (Graphics& g)
 {
     g.setColour (col::edge); g.drawHorizontalLine (getHeight() - 1, 0, (float) getWidth());
-    label (g, "Hyalophone", { 16, 0, 130, (float) getHeight() }, Justification::centredLeft, col::raisedLo, sans (15.0f, true));
+    label (g, "Hyalophone", { 16, 10, 114, 28 }, Justification::centredLeft, col::raisedLo, sans (15.0f, true));
     const auto mp = isMouseOver() ? getMouseXYRelative() : Point<int> (-1, -1);
     const bool recent = Time::getMillisecondCounter() - pressedAt < 220;
     auto sunk = [&] (Rectangle<int> b) { return recent && pressedBox == b; };
@@ -1635,9 +1634,9 @@ void HeaderBar::paint (Graphics& g)
     static const char* temps[7] = { "Equal", "Kirnberger III", "Werckmeister III", "Meantone", "Vallotti", "Young", "Pythagorean" };
     const int t = roundToInt (proc.param ("temper")), k = roundToInt (proc.param ("homekey"));
     const auto scala = proc.scalaName();
-    label (g, "Tuning", tuningBox.toFloat().reduced (8, 0), Justification::centredLeft, col::mid, sans (9.5f));
+    label (g, "Tuning", tuningBox.toFloat().reduced (5.0f, 2.0f).withHeight (13.0f), Justification::centredLeft, col::label, sans (9.5f));
     label (g, scala.isNotEmpty() ? scala : String (temps[jlimit (0, 6, t)]) + (t == 0 ? String() : ", " + String (keys[jlimit (0, 11, k)])),
-           tuningBox.toFloat().reduced (8, 0).withTrimmedLeft (38), Justification::centredLeft, tuningBox.contains (mp) ? col::mark : col::text, sans (11.0f));
+           tuningBox.toFloat().reduced (5.0f, 2.0f).withTrimmedTop (12.0f), Justification::centredLeft, tuningBox.contains (mp) ? col::mark : col::text, sans (10.5f));
 
     // A and B: two sounds to compare; dragging the bar between them blends every setting from A to B
     drawInset (g, abBox.toFloat());
@@ -1673,24 +1672,23 @@ void HeaderBar::paint (Graphics& g)
         g.setColour (b.contains (mp) ? col::mark : col::index); g.fillRect (Rectangle<float> (x0 + (x1 - x0) * v / 10.0f - 1.5f, cy - 4.0f, 3.0f, 8.0f));
     }
 
-    const float pl = jlimit (0.0f, 1.0f, proc.uiPeakL.load()), pr = jlimit (0.0f, 1.0f, proc.uiPeakR.load());
+    // master volume and meter: the volume and loudness above, the two channels' level below, the volume's index across both
     {
-        // master volume: an index above the meter, dB beside it
-        const float mv = proc.param ("master"), ux = (float) meterBox.getX() + (float) meterBox.getWidth() * (mv + 48.0f) / 54.0f;
-        g.setColour (col::raisedLo); g.fillRect (Rectangle<float> (ux - 1.5f, (float) meterBox.getY() - 1.0f, 3.0f, (float) meterBox.getHeight() + 2.0f));
-        const auto lab = Rectangle<float> ((float) meterBox.getX() - 90.0f, (float) meterBox.getY(), 86.0f, (float) meterBox.getHeight());
-        label (g, (mv > 0 ? "+" : "") + String (mv, 1) + " dB", lab.withTrimmedBottom (lab.getHeight() * 0.5f), Justification::centredRight, col::raisedLo, sans (10.0f));
-        const float lufs = proc.uiLufs.load();
-        label (g, (lufs > -69.0f ? String (roundToInt (lufs)) : String ("-inf")) + " LUFS  CPU " + String (roundToInt (100.0f * proc.uiCpu.load())) + "%", lab.withTrimmedTop (lab.getHeight() * 0.5f), Justification::centredRight, col::raisedLo.withAlpha (0.7f), sans (8.5f));
-    }
-    auto toW = [] (float pk) { return jlimit (0.0f, 1.0f, (Decibels::gainToDecibels (pk, -60.0f) + 60.0f) / 60.0f); };
-    auto m = meterBox.toFloat();
-    for (int i = 0; i < 2; ++i)
-    {
-        auto bar = Rectangle<float> (m.getX(), m.getCentreY() - 6.0f + 8.0f * (float) i, m.getWidth(), 4.0f);
-        g.setColour (Colour (0xff050506)); g.fillRoundedRectangle (bar, 1.5f);
-        g.setGradientFill (ColourGradient (col::brassLo, bar.getX(), 0, col::brassHi, bar.getRight(), 0, false));
-        g.fillRoundedRectangle (bar.withWidth (bar.getWidth() * toW (i ? pr : pl)), 1.5f);
+        drawInset (g, meterBox.toFloat());
+        const auto b = meterBox.toFloat().reduced (5.0f, 2.0f);
+        const float mv = proc.param ("master"), lufs = proc.uiLufs.load();
+        label (g, (mv > 0 ? "+" : "") + String (mv, 1) + " dB", b.withHeight (13.0f), Justification::centredLeft, col::text, sans (9.5f));
+        label (g, (lufs > -69.0f ? String (roundToInt (lufs)) : String ("-inf")) + " LUFS", b.withHeight (13.0f), Justification::centredRight, col::label, sans (9.5f));
+        const float pl = jlimit (0.0f, 1.0f, proc.uiPeakL.load()), pr = jlimit (0.0f, 1.0f, proc.uiPeakR.load());
+        auto toW = [] (float pk) { return jlimit (0.0f, 1.0f, (Decibels::gainToDecibels (pk, -60.0f) + 60.0f) / 60.0f); };
+        for (int i = 0; i < 2; ++i)
+        {
+            auto bar = Rectangle<float> (b.getX(), b.getBottom() - 9.0f + 4.0f * (float) i, b.getWidth(), 3.0f);
+            g.setColour (col::slot); g.fillRect (bar);
+            g.setColour (col::accent); g.fillRect (bar.withWidth (bar.getWidth() * toW (i ? pr : pl)));
+        }
+        const float ux = b.getX() + b.getWidth() * (mv + 48.0f) / 54.0f;
+        g.setColour (meterBox.contains (mp) ? col::mark : col::index); g.fillRect (Rectangle<float> (ux - 1.5f, b.getBottom() - 11.0f, 3.0f, 11.0f));
     }
 }
 
@@ -1885,8 +1883,9 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
     fill (jacks,   { { "jacklvl", "Level" }, { "choirs", "Strings per key" }, { "pluckpos", "Pluck position" }, { "quill", "Quill hardness" }, { "buff", "Felt mute" }, { "lute", "Lute stop" } });
     fill (comb,    { { "comblvl", "Tine level" }, { "combstyle", "Bell level" }, { "tinehard", "Hardness" }, { "tinedecay", "Decay" } });
     fill (pipes,   { { "pipelvl", "Pipe level" }, { "pipereg", "Register" }, { "pipeflue", "Pipe tone" }, { "chiff", "Chiff" }, { "pedal", "Bass pipe" },
-                     { "pipespeech", "Pipe onset" }, { "trumpet", "Reed level" }, { "reedstop", "Reed type" }, { "janissary", "Percussion" }, { "janinst", "Percussion type" }, { "janmode", "Percussion trigger" } });
-    fill (noise,   { { "acttype", "Mechanism" }, { "actlvl", "Noise level" }, { "actvar", "Variation" }, { "bglvl", "Running noise" }, { "pedalnoise", "Pedal noise" }, { "idle", "Running noise plays" } });
+                     { "pipespeech", "Pipe onset" }, { "trumpet", "Reed level" }, { "reedstop", "Reed type" } });
+    fill (noise,   { { "acttype", "Mechanism" }, { "actlvl", "Noise level" }, { "actvar", "Variation" }, { "bglvl", "Running noise" }, { "pedalnoise", "Pedal noise" }, { "idle", "Running noise plays" },
+                     { "janissary", "Percussion" }, { "janinst", "Percussion type" }, { "janmode", "Percussion trigger" } });
     fill (room,    { { "space", "Room" }, { "revmix", "Reverb mix" }, { "revdecay", "Reverb decay" }, { "echotype", "Echo type" }, { "echo", "Echo level" },
                      { "echodiv", "Echo sync" }, { "echotime", "Echo time" }, { "echowarp", "Echo pitch bend" }, { "roomtone", "Room tone" } });
     fill (sand,    { { "sand", "Grain level" }, { "grainms", "Grain length" }, { "density", "Grain rate" }, { "scatter", "Spread in time" }, { "gpitch", "Grain pitch" }, { "freeze", "Freeze" }, { "grainsync", "Length sync" } });
@@ -1942,10 +1941,10 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
     drone.help    = "Drone: a held note under everything you play, at the pitch set here or following your lowest key.";
     jacks.help    = "Jacks: a plucked harpsichord layer, played by the same keys as the glasses.";
     comb.help     = "Comb: a music-box layer of struck steel tines and small bells, played by the same keys.";
-    pipes.help    = "Panharmonicon: organ flue pipes, reed pipes and a percussion stop, played by the same keys.";
+    pipes.help    = "Panharmonicon: organ flue pipes and reed pipes, played by the same keys.";
     spindle.help  = "Spindle: how the glasses turn and ring: sustain, slow wobble, a boosted overtone and the difference tone.";
     casing.help   = "Case: the wooden body and the output: body resonance, buzz, levels, panning, loudness and side-chain input.";
-    noise.help    = "Action: key clicks and mechanism noise of a historical instrument, sounding with each note.";
+    noise.help    = "Action: key clicks and mechanism noise of a historical instrument, and the drum, cymbal and triangle stop, sounding with the notes.";
     room.help     = "Room: reverb and echo on the whole instrument.";
     sand.help     = "Sand: a granular effect that cuts the instrument's own sound into short grains and replays them.";
     orrery.help   = "Orrery: four planets on regular orbits slowly move the tone, finger or body settings. Switch off to hold them still.";
@@ -1963,8 +1962,8 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
     drone.inUse    = [=] { return above ("dronelvl"); };
     jacks.inUse    = [=] { return sounding() && above ("jacklvl"); };
     comb.inUse     = [=] { return sounding() && (above ("comblvl") || above ("combstyle")); };
-    pipes.inUse    = [=] { return sounding() && (above ("pipelvl") || above ("trumpet") || above ("janissary")); };
-    noise.inUse    = [=] { return (sounding() && above ("actlvl")) || above ("bglvl"); };
+    pipes.inUse    = [=] { return sounding() && (above ("pipelvl") || above ("trumpet")); };
+    noise.inUse    = [=] { return (sounding() && (above ("actlvl") || above ("janissary"))) || above ("bglvl"); };
     room.inUse     = [=] { return sounding() && (above ("revmix") || above ("echo")); };
     sand.inUse     = [=] { return sounding() && above ("sand"); };
     orrery.inUse   = [=] { return above ("orramt"); };
@@ -1976,7 +1975,7 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
 
     barrels.addRow (std::make_unique<Row> (apvts, "seqmode", "Step order")).limitSteps (2);
     fill (barrels, { { "chance", "Change chance" }, { "every", "Step length" }, { "gradus", "Overtone range" }, { "bdepth", "Amount" }, { "figures", "Arpeggiate keys" }, { "latch", "Latch" },
-                     { "dicebias", "Dice weight" }, { "tpm", "Rotation speed" }, { "shift", "Change knock" } });
+                     { "tpm", "Rotation speed" }, { "shift", "Change knock" } });
     barrels.actionText = "Drag MIDI";
     barrels.onDragFile = [this] { return proc.writeCapturedMidi (16.0); };
 
@@ -2729,7 +2728,7 @@ void HyaloEditor::resized()
 
     auto r = Rectangle<int> (0, 0, baseW, baseH);
     header.setBounds (r.removeFromTop (48));
-    r = r.reduced (16, 0).withTrimmedBottom (20);
+    r = r.reduced (16, 0).withTrimmedBottom (24);
     r.removeFromTop (12);
     auto place = [] (Rectangle<int> area, std::initializer_list<Module*> row)
     {
@@ -2739,13 +2738,17 @@ void HyaloEditor::resized()
     // page 1, the instrument: the glasses and their body above, the sound sources below
     {
         auto p1 = r;
-        auto top = p1.removeFromTop (336);
-        glass.setBounds (top.removeFromLeft (780));
+        const int h = (p1.getHeight() - 12) / 2, colW = (p1.getWidth() - 4 * 12) / 5;
+        auto top = p1.removeFromTop (h);
+        glass.setBounds (top.removeFromLeft (3 * colW + 2 * 12));
         top.removeFromLeft (12);
         body.setBounds (top);
         p1.removeFromTop (12);
         place (p1, { &rail, &drone, &jacks, &comb, &pipes });
     }
+    // one figure height for every module, so the settings start on one line across a row:
+    // the module's height less its title band (30), the gap under the figure (8), nine rows of 22 and the foot (12)
+    for (Module* m : allModules()) { m->glyphFixed = jmax (40, m->getHeight() - 30 - 8 - 9 * 22 - 12); m->resized(); }
     // page 2: the effects on one row, the mechanisms that move in time on the other
     {
         auto p2 = r;
@@ -2754,7 +2757,7 @@ void HyaloEditor::resized()
         p2.removeFromTop (12);
         place (p2, { &orrery, &pendulum, &barrels, &ark, &search });
     }
-    helpLine.setBounds (16, baseH - 19, baseW - 32, 16);
+    helpLine.setBounds (16, baseH - 22, baseW - 32, 18);
     showPage (header.page);
 }
 

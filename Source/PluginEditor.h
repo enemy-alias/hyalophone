@@ -236,7 +236,7 @@ public:
     void paintOverChildren (juce::Graphics&) override;
     int diceFace = 5, pressed = 0;         // pressed: 1 dice, 2 undo, 3 title, shown for a moment after the click
     juce::uint32 pressedAt = 0;
-    int glyphH = 136, rowH = 30;
+    int glyphH = 136, rowH = 30, glyphFixed = 98;
     bool actualSize = false;   // the figure drawn at its own size, not scaled from the 136-unit plate
     float glyphK() const { return actualSize ? 1.0f : glyphArea.getHeight() / 136.0f; }
     juce::Colour accent { 0xffdad5c9 };

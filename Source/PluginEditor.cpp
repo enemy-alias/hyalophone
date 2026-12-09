@@ -1406,6 +1406,10 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
             const float x = 12.0f + rnd.nextFloat() * (r.getWidth() - 24.0f), h = 2.0f + rnd.nextFloat() * 5.0f;
             g.drawVerticalLine ((int) x, r.getBottom() - 10.0f - h, r.getBottom() - 10.0f);
         }
+        // the friction law the model uses, phi(x) = x k e^(1/2 - (kx)^2 / 2), k set by moisture and speed:
+        // its peak is the static limit where the wet finger lets go of the glass
+        label (g, "Slip velocity", { r.getRight() - 90.0f, r.getBottom() - 34.0f, 80.0f, 10.0f }, Justification::centredRight, gk::mid (), sans (8.5f));
+        label (g, "Friction", { r.getCentreX() + 4.0f, 8.0f, 80.0f, 10.0f }, Justification::centredLeft, gk::mid (), sans (8.5f));
     };
 
     spindle.drawGlyph = [this] (Graphics& g, Rectangle<float> r)

@@ -201,8 +201,29 @@ namespace hy
 
     Row::~Row() { attachment.reset(); slider.setLookAndFeel (nullptr); }
 
+    bool Row::isChoice() const
+    {
+        if (param == nullptr) return false;
+        const auto& rg = param->getNormalisableRange();
+        return rg.interval >= 1.0f && (rg.end - rg.start) <= 16.0f && paramId != "every" && paramId != "gradus";
+    }
+
+    void Row::mouseDown (const MouseEvent& e)
+    {
+        if (! isChoice()) return;
+        const auto& rg = param->getNormalisableRange();
+        const int n = (int) std::round ((rg.end - rg.start) / rg.interval) + 1;
+        int i = (int) std::round ((param->convertFrom0to1 (param->getValue()) - rg.start) / rg.interval);
+        i = (i + (e.position.x < (float) getWidth() * 0.5f ? n - 1 : 1)) % n;
+        param->beginChangeGesture();
+        param->setValueNotifyingHost (param->convertTo0to1 (rg.start + (float) i * rg.interval));
+        param->endChangeGesture();
+        repaint();
+    }
+
     void Row::resized()
     {
+        slider.setVisible (! isChoice());
         if (stacked) slider.setBounds (getLocalBounds().withTrimmedTop (13));
         else         slider.setBounds (getLocalBounds().withTrimmedLeft (labelWidth).withTrimmedRight (valueWidth + 4));
     }
@@ -227,6 +248,7 @@ namespace hy
             else if (paramId == "dronefifth") v = x > 0.5f ? "On" : "Off";
             else if (paramId == "space") { static const char* sp[6] = { "Open", "Holywell", "Ambras", "Versailles", "Thomaskirche", "St Paul's" }; v = sp[jlimit (0, 5, roundToInt (x))]; }
             else if (paramId == "janmode") v = x < 0.5f ? "Keys" : "Barrels";
+            else if (paramId == "janinst") { static const char* ji[5] = { "Split across keys", "Bass drum", "Cymbal", "Triangle", "Cannon" }; v = ji[jlimit (0, 4, roundToInt (x))]; }
             else if (paramId == "idle") v = x < 0.5f ? "Sounding" : "Silent";
             else if (paramId == "keeproom" || paramId == "keepstops" || paramId == "keeptuning") v = x > 0.5f ? "Fixed" : "Thrown";
             else if (paramId == "florid") v = x < 0.5f ? "Simple" : "Florid";
@@ -247,7 +269,20 @@ namespace hy
             else if (paramId == "attack") v = String (x, x < 0.1f ? 3 : 2);
             else v = String (x, x >= 10.0f ? 1 : 2);
         }
-        hy::label (g, v, stacked ? top : r.removeFromRight ((float) valueWidth), Justification::centredRight, col::text, mono (11.0f));
+        if (isChoice())
+        {
+            // a selection bar: previous, the option's name, next
+            auto bar = stacked ? r.withTrimmedTop (14.0f).withHeight (12.0f) : r.withTrimmedLeft ((float) labelWidth);
+            const float cy = bar.getCentreY();
+            Path lt, rt;
+            lt.addTriangle (bar.getX() + 1.0f, cy, bar.getX() + 7.0f, cy - 4.5f, bar.getX() + 7.0f, cy + 4.5f);
+            rt.addTriangle (bar.getRight() - 1.0f, cy, bar.getRight() - 7.0f, cy - 4.5f, bar.getRight() - 7.0f, cy + 4.5f);
+            g.setColour (col::text); g.fillPath (lt); g.fillPath (rt);
+            g.setColour (col::slot); g.fillRect (Rectangle<float> (bar.getX() + 12.0f, cy + 5.0f, bar.getWidth() - 24.0f, 1.0f));
+            hy::label (g, v, bar.reduced (12.0f, -2.0f), Justification::centred, col::text, sans (11.0f));
+        }
+        else
+            hy::label (g, v, stacked ? top : r.removeFromRight ((float) valueWidth), Justification::centredRight, col::text, mono (11.0f));
     }
 
     //==========================================================================
@@ -1006,9 +1041,23 @@ void HeaderBar::resized()
     throwBox  = place (40);
     droneBox  = place (80);
     meterBox  = { getWidth() - 16 - 88, cy, 88, h };
-    abBox     = { meterBox.getX() - gap - 112, cy, 112, h };
+    abBox     = { meterBox.getX() - 70 - 112, cy, 112, h };
     tuningBox = { x, cy, abBox.getX() - gap - x, h };
     if (nameField != nullptr) nameField->setBounds (presetBox.reduced (2));
+}
+
+void HeaderBar::setMaster (int x)
+{
+    const float u = jlimit (0.0f, 1.0f, (float) (x - meterBox.getX()) / (float) meterBox.getWidth());
+    if (auto* p = proc.apvts.getParameter ("master")) p->setValueNotifyingHost (p->convertTo0to1 (-48.0f + 54.0f * u));
+    repaint();
+}
+
+void HeaderBar::mouseDrag (const MouseEvent& e) { if (meterBox.contains (e.getMouseDownPosition())) setMaster (e.getPosition().x); }
+
+void HeaderBar::mouseDoubleClick (const MouseEvent& e)
+{
+    if (meterBox.contains (e.getPosition())) if (auto* p = proc.apvts.getParameter ("master")) { p->setValueNotifyingHost (p->convertTo0to1 (0.0f)); repaint(); }
 }
 
 void HeaderBar::paint (Graphics& g)
@@ -1079,7 +1128,7 @@ void HeaderBar::paint (Graphics& g)
         auto lamp = Rectangle<float> (8.0f, 8.0f).withCentre ({ (float) droneBox.getX() + 11.0f, (float) droneBox.getCentreY() });
         if (dOn) { g.setColour (col::brassHi); g.fillRect (lamp); }
         else     { g.setColour (Colour (0xff050506)); g.fillRect (lamp); g.setColour (col::mid); g.drawRect (lamp, 1.0f); }
-        label (g, "Bourdon", droneBox.toFloat().withTrimmedLeft (16), Justification::centred, dOn ? col::text : col::mid, sans (11.0f));
+        label (g, "Drone", droneBox.toFloat().withTrimmedLeft (16), Justification::centred, dOn ? col::text : col::mid, sans (11.0f));
     }
     drawInset (g, tuningBox.toFloat());
     static const char* keys[12] = { "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" };
@@ -1103,6 +1152,12 @@ void HeaderBar::paint (Graphics& g)
     }
 
     const float pl = jlimit (0.0f, 1.0f, proc.uiPeakL.load()), pr = jlimit (0.0f, 1.0f, proc.uiPeakR.load());
+    {
+        // master volume: an index above the meter, dB beside it
+        const float mv = proc.param ("master"), ux = (float) meterBox.getX() + (float) meterBox.getWidth() * (mv + 48.0f) / 54.0f;
+        g.setColour (col::raisedLo); g.fillRect (Rectangle<float> (ux - 1.5f, (float) meterBox.getY() - 1.0f, 3.0f, (float) meterBox.getHeight() + 2.0f));
+        label (g, (mv > 0 ? "+" : "") + String (mv, 1) + " dB", { (float) meterBox.getX() - 64.0f, (float) meterBox.getY(), 58.0f, (float) meterBox.getHeight() }, Justification::centredRight, col::raisedLo, sans (10.0f));
+    }
     auto toW = [] (float pk) { return jlimit (0.0f, 1.0f, (Decibels::gainToDecibels (pk, -60.0f) + 60.0f) / 60.0f); };
     auto m = meterBox.toFloat();
     for (int i = 0; i < 2; ++i)
@@ -1191,6 +1246,7 @@ void HeaderBar::mouseDown (const MouseEvent& e)
                 sp->repaint();
             });
     }
+    else if (meterBox.contains (pos)) { setMaster (pos.x); }
     else if (abBox.contains (pos))
     {
         const int i = jlimit (0, 2, (pos.x - abBox.getX()) * 3 / abBox.getWidth());
@@ -1207,7 +1263,7 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
       jacks (p.apvts, "Jacks", "jackon"), comb (p.apvts, "Comb", "combon"), pipes (p.apvts, "Panharmonicon", "panon"),
       noise (p.apvts, "Action", "acton"), room (p.apvts, "Room", "roomon"),
       sand (p.apvts, "Sand", "sandon"), pendulum (p.apvts, "Pendulum", "pendon"), orrery (p.apvts, "Orrery", "orron"),
-      search (p.apvts, "W" + String (CharPointer_UTF8 ("\xc3\xbc")) + "rfelspiel", nullptr), drone (p.apvts, "Bourdon", "droneon")
+      search (p.apvts, "W" + String (CharPointer_UTF8 ("\xc3\xbc")) + "rfelspiel", nullptr), drone (p.apvts, "Drone", "droneon")
 {
     addAndMakeVisible (content);
     for (Component* c : allModules())
@@ -1240,8 +1296,8 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
         for (auto [id, l] : specs) m.addRow (std::make_unique<Row> (apvts, id, l));
     };
     fill (jacks, { { "jacklvl", "Level" }, { "choirs", "Choirs" }, { "pluckpos", "Position" }, { "quill", "Quill" }, { "buff", "Buff stop" } });
-    fill (comb,  { { "comblvl", "Level" }, { "tinehard", "Hardness" }, { "tinedecay", "Decay" } });
-    fill (pipes, { { "pipelvl", "Pipes" }, { "pipereg", "Register" }, { "pipeflue", "Flue" }, { "chiff", "Chiff" }, { "pedal", "Pedal 16ft" }, { "trumpet", "Trumpet" }, { "janissary", "Janissary" } });
+    fill (comb,  { { "comblvl", "Level" }, { "combstyle", "Bells" }, { "tinehard", "Hardness" }, { "tinedecay", "Decay" } });
+    fill (pipes, { { "pipelvl", "Pipes" }, { "pipereg", "Register" }, { "pipeflue", "Flue" }, { "chiff", "Chiff" }, { "pedal", "Pedal 16ft" }, { "trumpet", "Trumpet" }, { "janissary", "Janissary" }, { "janinst", "Instrument" }, { "janmode", "Struck by" } });
     fill (noise, { { "acttype", "Action" }, { "actlvl", "Level" }, { "actvar", "Variation" }, { "bglvl", "Background" }, { "pedalnoise", "Pedal" } });
     fill (room,  { { "space", "Space" }, { "revmix", "Mix" }, { "revdecay", "Decay" }, { "roomtone", "Room tone" }, { "echotype", "Echo" }, { "echo", "Echo level" }, { "echotime", "Echo time" } });
     fill (sand,  { { "sand", "Level" }, { "grainms", "Grain size" }, { "density", "Density" }, { "scatter", "Scatter" }, { "gpitch", "Pitch" }, { "freeze", "Freeze" } });
@@ -1284,15 +1340,7 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
             for (size_t k = 0; k < named.size(); ++k)
                 menu.addItem ((int) k + 1, named[k].first, true, named[k].second.first[0] != '!' && std::abs (proc.param (named[k].second.first) - named[k].second.second) < 0.01f);
             if (! named.empty()) menu.addSeparator();
-            String folder;
-            for (int i = 0; i < proc.getNumPrograms(); ++i)
-            {
-                const auto f = HyaloProcessor::getProgramFolder (i);
-                if (f != folder) { if (folder.isNotEmpty()) from.addSubMenu (folder, sub); sub = PopupMenu(); folder = f; }
-                sub.addItem (1000 + i, proc.getProgramName (i));
-            }
-            if (folder.isNotEmpty()) from.addSubMenu (folder, sub);
-            menu.addSubMenu ("Take this section from", from);
+
             menu.showMenuAsync (PopupMenu::Options().withTargetScreenArea (m.localAreaToGlobal (m.menuArea.toNearestInt())),
                 [this, &m, named, snapshot, refresh] (int r)
                 {

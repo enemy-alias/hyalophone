@@ -406,7 +406,24 @@ with {
 // and darker. A damper buzzes against a tine still ringing when the pin returns. The tines are too
 // small to move air at their fundamental: the sound reaches the room through the comb's brass bed and
 // a small wooden case, which pass little below 600 Hz and colour the rest.
-comb = (modes + tick + scrape + buzz) : box : *(1.6*combLvl*(0.5 + 0.5*gain))
+combTines = (modes + scrape + buzz) : base : *(0.5*combLvl*(0.5 + 0.5*gain))
+with {
+  ratio(k) = ba.take(k + 1, (1.0, 3.53, 6.267, 10.9, 17.547, 34.386));
+  amp(k)   = ba.take(k + 1, (1.0, 0.1, 0.36, 0.07, 0.16, 0.06))*select2(k > 0, 1.0, 0.15 + 1.7*tineHard);
+  dec(k)   = tineDec*weight*ba.take(k + 1, (1.0, 0.45, 0.32, 0.22, 0.13, 0.07));
+  weight   = clip(0.6, 2.2, sqrt(330.0/max(fT, 60.0)));
+  release  = keyDown : de.delay(4096, int(0.006*ma.SR));
+  beat(k)  = (0.3 + 0.9*vh2)*(1.0 + 0.4*k);
+  mode(k)  = release <: (ring(fT*ratio(k), dec(k))*0.58, ring(fT*ratio(k) + beat(k), dec(k)*0.9)*0.42) :> *(amp(k));
+  modes    = sum(k, 6, mode(k));
+  scrape   = burst(0.0008, 0.006)*no.noise : fi.bandpass(2, 2800.0, 9000.0) : *(0.12 + 0.3*tineHard);
+  energy   = modes : an.amp_follower(0.15);
+  buzz     = burst(0.0004, 0.03)*(no.noise : fi.resonbp(min(fT*4.0, 0.4*ma.SR), 4.0, 1.0))*min(1.0, energy*30.0)*0.35;
+  bF(i)    = ba.take(i + 1, (215, 410, 640, 980, 1500));
+  base     = _ <: _*0.7, (par(i, 5, fi.resonbp(bF(i), 6.0 + i, 1.0)) :> *(0.45)) :> _;
+};
+
+combBox = (modes + tick + scrape + buzz) : box : *(1.6*combLvl*(0.5 + 0.5*gain))
 with {
   ratio(k) = ba.take(k + 1, (1.0, 3.53, 6.267, 10.9, 17.547, 34.386));
   amp(k)   = ba.take(k + 1, (1.0, 0.12, 0.55, 0.1, 0.3, 0.12))*select2(k > 0, 1.0, 0.25 + 1.75*tineHard);
@@ -426,6 +443,11 @@ with {
   box      = fi.highpass(2, 600.0) : _ <: _*0.35, (par(i, 5, fi.resonbp(bF(i), 7.0 + i, 1.0)) :> *(0.6)) :> fi.lowpass(1, 9000.0);
 };
 
+// Comb style: the steel tines as first built (0), or the cylinder musical box (1)
+// Bells: the cylinder musical box's bell-like tines, layered over the steel tines (0 none, 1 only bells)
+combStyle = stpG(hslider("[18]Comb Style", 0, 0, 1, 0.001)) : si.smoo;
+comb = combTines*(1.0 - combStyle) + combBox*combStyle;
+
 //----------------------------------------------------------------------------
 // Organ flue pipes: 16ft, 8ft and 4ft registers, stopped (odd partials) to open (all partials),
 // with the chiff of the edge tone at the attack. Pedal adds the 16ft to notes below C3.
@@ -441,9 +463,8 @@ with {
   stopped(f) = part(f, 1, 1.0) + part(f, 3, 0.2) + part(f, 5, 0.07);
   open(f)    = part(f, 1, 1.0) + part(f, 2, 0.5) + part(f, 3, 0.32) + part(f, 4, 0.2) + part(f, 5, 0.12) + part(f, 6, 0.08);
   reg(r)  = wReg(r)*(stopped(ft(r))*(1.0 - pipeFlue) + open(ft(r))*pipeFlue*0.7);
-  // a pipe with more chiff is slower to speak: the edge tone sounds before the pipe settles
-  wind    = gate : si.smooth(ba.tau2pole(select2(gate > 0, 0.05, 0.02 + 0.04*(1.0 - pipeFlue) + 0.09*chiffAmt)));
-  chiff   = burst(0.002, 0.025 + 0.1*chiffAmt)*no.noise : fi.resonbp(min(2.0*fT*(1.0 + pipeFlue), 0.4*ma.SR), 5.0, 1.0) : *(7.0*chiffAmt);
+  wind    = gate : si.smooth(ba.tau2pole(select2(gate > 0, 0.05, 0.02 + 0.04*(1.0 - pipeFlue))));
+  chiff   = burst(0.002, 0.04)*no.noise : fi.resonbp(min(2.0*fT*(1.0 + pipeFlue), 0.4*ma.SR), 5.0, 1.0) : *(7.0*chiffAmt);
   breathN = no.noise : fi.lowpass(2, 2500.0) : *(0.12*chiffAmt*wind);
   tongue  = os.sawtooth(fT) : fi.lowpass(2, min(1800.0 + 5000.0*gain, 0.4*ma.SR));
   trumpet = (tongue*0.4 + (tongue : fi.resonbp(1200.0, 3.0, 1.0))*0.8 + (tongue : fi.resonbp(2600.0, 4.0, 1.0))*0.3) * wind * trumpetL * 1.4;
@@ -458,7 +479,7 @@ with {
 //   4 Componium (Winkel, 1821): lever click, gear teeth; detent snap
 action = ba.selectn(5, int(actType), harps, organ, musicbox, armonica, componium) : *(0.6*actLvl*(0.5 + 0.5*gain))
 with {
-  v(i, trig, spread) = 1.0 + 1.8*actVar*spread*held(i, trig);
+  v(i, trig, spread) = 1.0 + actVar*spread*held(i, trig);
   dn = keyDown; up = keyUp;
   knock(trig, f, t) = trig : ring(f, t);
   felt(trig, lo, hi, r) = trig : en.ar(0.001, r) : *(no.noise : fi.bandpass(1, lo, hi));

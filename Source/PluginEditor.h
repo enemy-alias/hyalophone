@@ -75,6 +75,8 @@ namespace hy
         void setColumns (int labelW, int valueW) { labelWidth = labelW; valueWidth = valueW; resized(); }
         void setAccent (juce::Colour c) { look.accent = c; repaint(); }
         void setStacked (bool s) { stacked = s; resized(); repaint(); }
+        bool isChoice() const;
+        void mouseDown (const juce::MouseEvent&) override;
         const juce::String& getParamId() const { return paramId; }
 
     private:
@@ -206,6 +208,9 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseDoubleClick (const juce::MouseEvent&) override;
+    void setMaster (int x);
     std::function<void (int)> onPage;
     int page = 0;
 private:

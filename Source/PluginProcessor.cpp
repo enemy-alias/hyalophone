@@ -67,6 +67,7 @@ const std::vector<ParamDef>& HyaloProcessor::paramDefs()
         { "master",     "",                   "Master Volume",      -48.0f,  6.0f,  0.0f,  -1.0f,  "dB", false },
         { "janinst",    "",                   "Janissary Instrument", 0.0f,  4.0f,  0.0f,  -1.0f,  "",   false },
         { "echodiv",    "",                   "Echo Sync",            0.0f,  8.0f,  0.0f,  -1.0f,  "",   false },
+        { "echowarp",   "",                   "Echo Warp",            0.0f,  1.0f,  0.0f,  -1.0f,  "",   false },
         { "trumpet",    "Trumpet",            "Trumpet",              0.0f,  1.0f,  0.0f,  -1.0f,  "",   true  },
         { "treadle",    "",                   "Treadle",              0.0f,  1.0f,  0.0f,  -1.0f,  "",   false },
         { "florid",     "",                   "Ark Style",            0.0f,  1.0f,  0.0f,  -1.0f,  "",   false },
@@ -321,6 +322,8 @@ void HyaloProcessor::noteOff (int note)
 void HyaloProcessor::handleMidi (const juce::MidiMessage& m)
 {
     if (m.isNoteOn()) strikePercussion (m.getNoteNumber(), m.getFloatVelocity());
+    if (m.isNoteOn() && param ("echowarp") > 0.001f)
+        warpRatio = std::pow (2.0f, (2.0f * throwRng.nextFloat() - 1.0f) * 1.5f * param ("echowarp"));
     if (m.isNoteOn() && param ("figures") > 0.5f)
     {
         heldKeys.addIfNotAlreadyThere (m.getNoteNumber());
@@ -508,6 +511,7 @@ void HyaloProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
         float x = (l.onFlag != nullptr && l.onFlag->load() < 0.5f) ? 0.0f : l.value->load();
         if (l.idleFollows) x *= idleGain;
         if (l.zone == echoZone && param ("echodiv") > 0.5f) x = echoSyncMs;
+        if (l.zone == echoZone && param ("echowarp") > 0.001f) x = juce::jlimit (40.0f, 1500.0f, x * warpRatio);
         *l.zone = x;
     }
 

@@ -1302,7 +1302,7 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
     fill (comb,  { { "comblvl", "Level" }, { "combstyle", "Bells" }, { "tinehard", "Hardness" }, { "tinedecay", "Decay" } });
     fill (pipes, { { "pipelvl", "Pipes" }, { "pipereg", "Register" }, { "pipeflue", "Flue" }, { "chiff", "Chiff" }, { "pedal", "Pedal 16ft" }, { "trumpet", "Trumpet" }, { "janissary", "Janissary" }, { "janinst", "Instrument" }, { "janmode", "Struck by" } });
     fill (noise, { { "acttype", "Action" }, { "actlvl", "Level" }, { "actvar", "Variation" }, { "bglvl", "Background" }, { "pedalnoise", "Pedal" } });
-    fill (room,  { { "space", "Space" }, { "revmix", "Mix" }, { "revdecay", "Decay" }, { "roomtone", "Room tone" }, { "echotype", "Echo" }, { "echo", "Echo level" }, { "echodiv", "Echo sync" }, { "echotime", "Echo time" } });
+    fill (room,  { { "space", "Space" }, { "revmix", "Mix" }, { "revdecay", "Decay" }, { "roomtone", "Room tone" }, { "echotype", "Echo" }, { "echo", "Echo level" }, { "echodiv", "Echo sync" }, { "echotime", "Echo time" }, { "echowarp", "Echo warp" } });
     fill (sand,  { { "sand", "Level" }, { "grainms", "Grain size" }, { "density", "Density" }, { "scatter", "Scatter" }, { "gpitch", "Pitch" }, { "freeze", "Freeze" } });
     fill (pendulum, { { "pendamt", "Depth" }, { "pendrate", "Rate" }, { "pendlen", "Lower arm" }, { "pendswing", "Swing" } });
     fill (orrery, { { "orramt", "Depth" }, { "orryear", "Year" } });

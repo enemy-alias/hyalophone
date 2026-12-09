@@ -181,6 +181,7 @@ private:
     FAUSTFLOAT* cannonZone = nullptr;
     FAUSTFLOAT* echoZone = nullptr;
     float echoSyncMs = 380.0f;
+    float warpRatio = 1.0f;
     double treadlePhase = 0.0;
     float flywheel = 0.0f;
     FAUSTFLOAT* cymbalZone = nullptr;

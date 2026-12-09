@@ -49,6 +49,7 @@ namespace hy
     juce::Font ital (float height);
 
     void drawRaised (juce::Graphics&, juce::Rectangle<float>);
+    void castShadow (juce::Graphics&, juce::Rectangle<float>);
     void drawWell (juce::Graphics&, juce::Rectangle<float>);
 
     float centsFor (int midiNote, int temperament, int homeKey);
@@ -87,18 +88,19 @@ namespace hy
 
         void paint (juce::Graphics&) override;
         void resized() override;
-        void setColumns (int, int) {}
         void setAccent (juce::Colour c) { look.accent = c; repaint(); }
         void setStacked (bool) {}
+        void setColumns (int, int) {}
         bool isChoice() const;
         void mouseDown (const juce::MouseEvent&) override;
+        void mouseDrag (const juce::MouseEvent&) override;
         void mouseUp (const juce::MouseEvent&) override;
         void mouseDoubleClick (const juce::MouseEvent&) override;
         const juce::String& getParamId() const { return paramId; }
         const juce::String& getLabel() const { return label; }
         void showMenu();
         void typeValue();
-        // a setting that cannot be heard in the present configuration is shown faint, with what to change in place of its value
+        // a setting with no effect in the present configuration is drawn faint; the help line says why
         void refreshActive();
         void setSectionOn (bool on) { if (on != sectionOn) { sectionOn = on; applyAlpha(); } }
         juce::String movedByText() const;
@@ -108,21 +110,24 @@ namespace hy
     private:
         juce::AudioProcessorValueTreeState* state = nullptr;
         juce::String label, paramId, why;
-        RowSlider slider;
         RowLook look;
         std::unique_ptr<juce::TextEditor> entry;
         std::unique_ptr<juce::ParameterAttachment> attachment;
         juce::RangedAudioParameter* param = nullptr;
-        int steps = 0, stepLo = 0;     // stepped settings: how many steps, and the value of the first
-        int movedBy = 0;               // the mechanisms moving this setting now
+        int steps = 0, stepLo = 0;
+        int movedBy = 0;
+        juce::uint32 movedSeen = 0;
         int pressedSide = 0;
+        bool dragging = false, gesture = false;
         juce::uint32 pressedAt = 0;
         bool sectionOn = true;
+        int positions() const;
         int stepNow() const;
         void setStep (int);
-        juce::Rectangle<float> stepArea() const;
+        int positionAt (float x) const;
+        juce::Rectangle<float> trackArea() const;
         juce::String valueText() const;
-        void applyAlpha() { setAlpha ((sectionOn ? 1.0f : 0.45f) * (why.isEmpty() ? 1.0f : 0.5f)); }
+        void applyAlpha() { setAlpha (sectionOn && why.isEmpty() ? 1.0f : 0.45f); }
     };
 
     // Text field that only holds the keyboard while you are typing in it, so the host keeps musical typing
@@ -228,6 +233,10 @@ public:
     std::unique_ptr<hy::ArkField> field;
     bool isOn() const;
     std::function<bool()> isOnFn;          // when the module's on state is more than one switch
+    // A module counts as on only when its switch is on and one of its levels is above 0. Switching it on
+    // with every level at 0 brings the first level up to levelOn, so the module is heard at once.
+    juce::StringArray levelIds;
+    float levelOn = 0.5f;
     std::function<void (bool)> setOnFn;
     std::function<bool()> inUse;           // on and acting on the sound now: the stud blinks with the tempo
     std::function<float()> beatPhase;      // 0 to 1 over two beats of the host's tempo
@@ -252,6 +261,18 @@ public:
 };
 
 //==============================================================================
+// Calls back on any click outside one component, so a field closes when the player clicks elsewhere
+struct ClickAway : juce::MouseListener
+{
+    juce::Component* keep = nullptr;
+    std::function<void()> onAway;
+    void mouseDown (const juce::MouseEvent& e) override
+    {
+        if (keep != nullptr && (e.eventComponent == keep || keep->isParentOf (e.eventComponent))) return;
+        if (onAway) onAway();
+    }
+};
+
 class HeaderBar : public juce::Component, private juce::AudioProcessorValueTreeState::Listener
 {
 public:
@@ -281,6 +302,7 @@ private:
     void dragMini (const char* id, juce::Rectangle<int> box, int x);
     std::unique_ptr<juce::TextEditor> nameField;   // shown only while naming a preset to save
     void startNaming (bool search = false);
+    ClickAway clickAway;
     void endNaming (bool save);
     bool searching = false;   // the field is finding a preset, not naming one
     std::unique_ptr<juce::FileChooser> chooser;
@@ -308,7 +330,9 @@ private:
     void timerCallback() override;
 
     HyaloProcessor& proc;
-    juce::Component content;
+    struct Pane : juce::Component { std::function<void (juce::Graphics&)> onPaint; void paint (juce::Graphics& g) override { if (onPaint) onPaint (g); } };
+    Pane content;
+    void paintContent (juce::Graphics&);
     HeaderBar header;
     juce::ValueTree searchUndo;
     GlassView glass;

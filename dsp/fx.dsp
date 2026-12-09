@@ -102,7 +102,7 @@ hitVel  = hslider("Hit Velocity", 1, 0, 1, 0.001) : si.smooth(0.9);
 // the Panharmonicon's cannon, for Wellington's Victory: a deep charge and the roll of its report
 canT    = hslider("Cannon Hit", 0, 0, 1000, 1) : changed;
 cannon  = canT : en.ar(0.003, 2.2) : *(os.osc(34.0 + 40.0*(canT : en.ar(0.001, 0.12)))) : +(canT : en.ar(0.002, 0.9) : *(no.noise : fi.lowpass(3, 260.0)) : *(0.9));
-janissaryN = (drum*0.9 + cymbal + triangle + cannon*1.2) : *(0.35*janLvl*hitVel);
+janissaryN = (drum*0.9 + cymbal + triangle + cannon*1.2) : *(0.7*janLvl*hitVel);
 
 noises = background + pedalN + janissaryN;
 

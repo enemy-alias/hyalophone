@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.6.0
+
+- One control form for every setting: name and value above; an arrow at each end and a track between, ticked at each step. Drag or click the track, click an arrow, Option-click to reset.
+- Settings renamed to exact names and put in order: level first, then character, then timing. A setting with no effect is drawn faint; the help line says why ("No effect now: Amount is at 0").
+- A module counts as on only when it is switched on and one of its levels is above 0, so on and off are shown truly. Switching a silent module on brings its level up so it is heard at once.
+- The module squares blink every two beats on the editor's own clock at the project tempo, also when Logic is stopped. Setting rows no longer flicker.
+- New folder Machina: 13 presets, each featuring a module (pipes, reeds, jacks, music box, orrery, pendulum, barrels, waltz, Ark, sand, drone, echo, percussion).
+- Layer balance: Comb tines 8 dB quieter, Jacks 4 dB quieter, Panharmonicon pipes 10 dB louder, percussion 6 dB louder. Factory presets keep their balance, apart from the comb.
+- Room figure redrawn: the reverb as a fading area, echoes as bars, captions "Reverb fades out in 2.2 s" and "Echo every 1/4".
+- Jacks figure redrawn: the strings for one key with the pluck point and felt, and the harmonics the pluck gives.
+- Header: Themes, Compact; dice-throw settings and MPE removed from the menu; page Effects; Depth removed; Width a half column; the blend shows a percentage; Save is a disk icon.
+- The theme is applied after its menu closes, so no blank menu box is left on screen.
+- Find and Save name fields close on a click anywhere else.
+- Panels renamed Voices and Body; the table's last column is Source; with nothing sounding it reads n/a. The marks on the rings are gone.
+- Depth and material: plates lit from above with a soft cast shadow, sunk wells with an inner shadow and glass sheen, cut slots and raised index caps on the tracks, the case shaded from the top centre.
+
 ## 1.5.0
 
 - Two pages. Instrument: the glasses, the body, then Finger, Drone, Jacks, Comb and Panharmonicon. Effects, time: Spindle, Case, Action, Room and Sand on one row; Orrery, Pendulum, Barrels, Ark and Würfelspiel on the other.

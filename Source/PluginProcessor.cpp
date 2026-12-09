@@ -995,6 +995,20 @@ namespace
             { "Extrema", "Calx", { { "grit", 1.0f }, { "pressure", 0.95f }, { "bowspeed", 0.15f }, { "morph", 0.6f }, { "resonance", 0.85f }, { "trim", -1.0f } } },
             { "Extrema", "Realgar", { { "morph", 2.0f }, { "grit", 1.0f }, { "bray", 1.0f }, { "resonance", 0.98f }, { "bowspeed", 0.1f }, { "pressure", 1.0f }, { "trim", -8.2f } } },
             { "Extrema", "Cerussa", { { "pressure", 0.890f }, { "moisture", 0.826f }, { "grit", 0.691f }, { "bowspeed", 0.207f }, { "morph", 2.065f }, { "thickness", 0.307f }, { "stiffness", 0.104f }, { "drift", 0.447f }, { "driftrate", 0.020f }, { "resonance", 0.524f }, { "attack", 1.153f }, { "release", 5.459f }, { "case", 0.673f }, { "bray", 0.350f }, { "chladni", 0.250f }, { "laybell", 0.000f }, { "laymemb", 0.000f }, { "layrod", 0.000f }, { "laytongue", 0.000f }, { "chexp", 1.976f }, { "vowel", -0.569f }, { "swell", 5.000f }, { "overlvl", 1.617f }, { "dronelvl", 0.000f }, { "dronenote", 0.000f }, { "droneoct", 2.000f }, { "dronefifth", 1.000f }, { "dronewidth", 0.819f }, { "dronedepth", 0.082f }, { "glasslvl", 0.850f }, { "jacklvl", 0.000f }, { "pluckpos", 0.329f }, { "quill", 0.786f }, { "buff", 0.496f }, { "comblvl", 0.000f }, { "tinehard", 0.700f }, { "tinedecay", 1.278f }, { "pipelvl", 0.000f }, { "pipereg", 0.000f }, { "pipeflue", 0.624f }, { "chiff", 0.783f }, { "pedal", 0.000f }, { "choirs", 2.000f }, { "actlvl", 0.000f }, { "acttype", 3.000f }, { "actvar", 0.699f }, { "bglvl", 0.000f }, { "space", 3.000f }, { "echotype", 2.000f }, { "roomtone", 0.000f }, { "trim", -6.4f }, { "sand", 0.000f }, { "grainms", 25.406f }, { "density", 1.036f }, { "scatter", 0.956f }, { "gpitch", 7.142f }, { "freeze", 0.000f }, { "figures", 0.000f }, { "sing", 0.000f }, { "janissary", 0.000f }, { "janmode", 1.000f }, { "combstyle", 0.000f }, { "janinst", 0.000f }, { "echodiv", 0.000f }, { "echowarp", 0.000f }, { "trumpet", 0.000f }, { "treadle", 0.241f }, { "florid", 1.000f }, { "pendamt", 0.000f }, { "pendrate", 2.451f }, { "pendlen", 1.720f }, { "pendswing", 0.193f }, { "orramt", 0.000f }, { "orryear", 10.465f }, { "idle", 0.000f }, { "echo", 0.000f }, { "echotime", 1044.035f }, { "pedalnoise", 0.000f }, { "barrels", 0.000f }, { "seqmode", 0.000f }, { "chance", 0.193f }, { "every", 7.000f }, { "gradus", 10.000f }, { "bdepth", 0.666f }, { "arkon", 0.000f }, { "strict", 1.000f }, { "syllable", 0.000f }, { "arkdepth", 0.665f }, { "temper", 1.000f }, { "homekey", 0.000f }, { "level", 0.800f }, { "third", 0.251f }, { "revmix", 0.480f }, { "revdecay", 5.714f } } },
+            // Machina: one preset for each module, so every part of the instrument can be heard from a preset
+            { "Machina", "Organum",   { { "pipelvl", 0.45f }, { "pipereg", 1.0f }, { "pipeflue", 0.75f }, { "chiff", 0.35f }, { "pedal", 0.4f }, { "glasslvl", 0.6f }, { "revmix", 0.35f }, { "space", 4.0f }, { "revdecay", 5.5f }, { "trim", 0.0f } } },
+            { "Machina", "Tuba",      { { "trumpet", 0.5f }, { "reedstop", 0.0f }, { "pipelvl", 0.3f }, { "pipereg", 0.0f }, { "glasslvl", 0.5f }, { "revmix", 0.3f }, { "space", 3.0f }, { "revdecay", 4.0f } } },
+            { "Machina", "Cymbalum",  { { "jacklvl", 0.5f }, { "choirs", 1.0f }, { "pluckpos", 0.13f }, { "quill", 0.6f }, { "glasslvl", 0.55f }, { "revmix", 0.25f }, { "space", 2.0f } } },
+            { "Machina", "Pyxis",     { { "comblvl", 0.7f }, { "combstyle", 0.25f }, { "tinehard", 0.55f }, { "tinedecay", 4.0f }, { "glasslvl", 0.35f }, { "revmix", 0.3f }, { "space", 2.0f }, { "revdecay", 3.0f } } },
+            { "Machina", "Orbita",    { { "orramt", 0.55f }, { "orrsync", 3.0f }, { "orrmoves", 0.0f }, { "resonance", 0.8f }, { "revmix", 0.35f }, { "space", 4.0f } } },
+            { "Machina", "Libratio",  { { "pendamt", 0.5f }, { "pendsync", 3.0f }, { "pendlen", 1.4f }, { "revmix", 0.3f }, { "space", 3.0f } } },
+            { "Machina", "Rota",      { { "barrels", 1.0f }, { "seqmode", 0.0f }, { "bdepth", 0.55f }, { "every", 1.0f }, { "figures", 1.0f }, { "comblvl", 0.35f }, { "glasslvl", 0.7f }, { "revmix", 0.3f }, { "space", 2.0f } } },
+            { "Machina", "Alea",      { { "barrels", 1.0f }, { "seqmode", 2.0f }, { "comblvl", 0.5f }, { "jacklvl", 0.3f }, { "glasslvl", 0.45f }, { "revmix", 0.25f }, { "space", 2.0f } } },
+            { "Machina", "Arca",      { { "arkon", 1.0f }, { "sing", 2.0f }, { "arktable", 1.0f }, { "arkdepth", 0.45f }, { "pipelvl", 0.3f }, { "revmix", 0.4f }, { "space", 4.0f }, { "revdecay", 6.0f } } },
+            { "Machina", "Arena",     { { "sand", 0.5f }, { "grainms", 120.0f }, { "density", 24.0f }, { "scatter", 0.4f }, { "gpitch", 12.0f }, { "revmix", 0.35f }, { "space", 3.0f } } },
+            { "Machina", "Bordunus",  { { "dronelvl", 0.5f }, { "dronenote", 0.0f }, { "droneoct", 2.0f }, { "dronefifth", 1.0f }, { "dronewidth", 0.6f }, { "revmix", 0.35f }, { "space", 4.0f } } },
+            { "Machina", "Echo",      { { "echo", 0.4f }, { "echotype", 3.0f }, { "echodiv", 5.0f }, { "revmix", 0.25f }, { "space", 3.0f } } },
+            { "Machina", "Tympanum",  { { "janissary", 0.45f }, { "janmode", 1.0f }, { "janinst", 0.0f }, { "barrels", 1.0f }, { "seqmode", 0.0f }, { "bdepth", 0.3f }, { "pipelvl", 0.35f }, { "glasslvl", 0.6f }, { "revmix", 0.25f }, { "space", 3.0f } } }
         };
         return list;
     }
@@ -1149,7 +1163,21 @@ void HyaloProcessor::setCurrentProgram (int i)
             p->setValueNotifyingHost (p->convertTo0to1 (v));
     };
     for (const auto& kv : presetBase()) set (kv.first, kv.second);
-    for (const auto& kv : presets()[(size_t) i].values) set (kv.first, kv.second);
+    // Layer levels were rebalanced in 1.6 (Jacks -4 dB, Panharmonicon pipes +10 dB, percussion +6 dB): the
+    // factory presets made before keep their balance. The comb is left 8 dB quieter on purpose.
+    for (const auto& kv : presets()[(size_t) i].values)
+    {
+        const juce::String id (kv.first);
+        float v = kv.second;
+        if (juce::String (presets()[(size_t) i].folder) != "Machina")
+        {
+            if (id == "jacklvl")   v = juce::jmin (1.0f, v * 1.585f);
+            if (id == "pipelvl")   v *= 0.316f;
+            if (id == "trumpet")   v *= 0.56f;
+            if (id == "janissary") v *= 0.5f;
+        }
+        set (kv.first, v);
+    }
 }
 
 void HyaloProcessor::selectSlot (int slot)
@@ -1374,7 +1402,7 @@ void HyaloProcessor::randomiseParams (const juce::StringArray& ids, float dist, 
 }
 
 
-juce::StringArray HyaloProcessor::folderNames() { return { "Vitra", "Metalla", "Ligna", "Lapides", "Automata", "Extrema" }; }
+juce::StringArray HyaloProcessor::folderNames() { return { "Vitra", "Metalla", "Ligna", "Lapides", "Automata", "Extrema", "Machina" }; }
 
 // a Latin name for a saved throw, from things the instruments were made of and moved by
 juce::String HyaloProcessor::latinName()
@@ -1655,6 +1683,7 @@ void HyaloProcessor::advanceMechanisms (int n)
     const long bar = (long) std::floor (ppq / barLen);
     uiBarPhase.store ((float) (ppq / barLen - (double) bar));
     uiPpq.store (ppq);
+    uiBpm.store (hostBpm);
 
     for (auto& t : modTarget) t = 0.0f;
     for (auto& b : modBy) b = 0;

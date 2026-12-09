@@ -419,7 +419,7 @@ held(i, trig) = no.noises(16, i) : ba.sAndH(trig);
 // sections) and its losses; the buff stop presses felt on the strings. Both strings drive a soundboard
 // with its own resonances; the damper cloth falls on them when the key rises.
 // Choirs: 1 x 8 ft, 2 x 8 ft, 8 ft and 4 ft, or both 8 ft choirs and the 4 ft coupled (3)
-jacks = (str(fT, 1.0) + str(fB, 0.0)*min(1.0, choirs) + str(fT*2.0, 0.5)*(choirs > 2.5) + dampN) : sbd : *(0.55*jackLvl*(0.6 + 0.4*gain))
+jacks = (str(fT, 1.0) + str(fB, 0.0)*min(1.0, choirs) + str(fT*2.0, 0.5)*(choirs > 2.5) + dampN) : sbd : *(0.35*jackLvl*(0.6 + 0.4*gain))
 with {
   fB    = select2((choirs > 1.5) & (choirs < 2.5), fT*1.0019, fT*2.0);
   b     = 0.12 + 0.72*buffStop;
@@ -456,7 +456,7 @@ with {
 // and darker. A damper buzzes against a tine still ringing when the pin returns. The tines are too
 // small to move air at their fundamental: the sound reaches the room through the comb's brass bed and
 // a small wooden case, which pass little below 600 Hz and colour the rest.
-combTines = (modes + scrape + buzz) : base : *(0.5*combLvl*(0.5 + 0.5*gain))
+combTines = (modes + scrape + buzz) : base : *(0.2*combLvl*(0.5 + 0.5*gain))
 with {
   ratio(k) = ba.take(k + 1, (1.0, 3.53, 6.267, 10.9, 17.547, 34.386));
   amp(k)   = ba.take(k + 1, (1.0, 0.1, 0.36, 0.07, 0.16, 0.06))*select2(k > 0, 1.0, 0.15 + 1.7*tineHard);
@@ -503,7 +503,7 @@ comb = (combTines + combBox*combStyle*0.45) : ma.tanh;   // the tanh keeps a har
 // with the chiff of the edge tone at the attack. Pedal adds the 16ft to notes below C3.
 // The Panharmonicon's trumpet: a reed pipe, its brass tongue beating against the shallot, the bell
 // lifting a formant near 1.2 kHz; brighter the harder it is blown.
-pipes = (sum(r, 3, reg(r)) * wind + chiff + breathN + trumpet) : *(0.11*max(level, trumpetL))
+pipes = (sum(r, 3, reg(r)) * wind + chiff + breathN + trumpet) : *(0.35*max(level, trumpetL))
 with {
   isBass = fT < 130.81;
   level  = max(pipeLvl, pedalAmt*isBass);

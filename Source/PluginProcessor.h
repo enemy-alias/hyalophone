@@ -150,7 +150,7 @@ public:
     float measureLoudness();
     void balanceLoudness();                   // sets the output trim so the chord reaches the reference level
     std::atomic<float> uiBarPhase { 0.0f };
-    std::atomic<double> uiPpq { 0.0 };
+    std::atomic<double> uiPpq { 0.0 }, uiBpm { 120.0 };
     static const char* figureForState (int state);
 
 private:

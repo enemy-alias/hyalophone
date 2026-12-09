@@ -59,33 +59,64 @@ namespace hy
         g.fillRect (Rectangle<float> (r.getRight() - 1.0f, r.getY(), 1.0f, r.getHeight()));
     }
 
+    // Surfaces are lit from above: a raised plate is a shade lighter at its top than at its foot, with a
+    // highlight on its top edge and a shadow on its lower edge; a sunk field has its shadow inside along
+    // the top and left, and catches light on its lower edge. Plates cast a soft shadow on the case
+    // (drawn by the editor beneath them, see castShadow).
     void drawRaised (Graphics& g, Rectangle<float> r)
     {
-        g.setColour (col::raisedLo); g.fillRect (r);
+        g.setGradientFill (ColourGradient (col::raisedLo.brighter (0.07f), 0.0f, r.getY(), col::raisedLo.darker (0.07f), 0.0f, r.getBottom(), false));
+        g.fillRect (r);
         bevel (g, r, true);
         if (r.getHeight() > 60.0f)
         {
-            // the engraved rule frames the plate below its title band
-            g.setColour (col::text.withAlpha (0.22f));
-            g.drawRect (r.reduced (4.0f).withTrimmedTop (26.0f), 1.0f);
+            // the engraved rule frames the plate below its title band: a dark cut with a lit lower lip
+            const auto rule = r.reduced (4.0f).withTrimmedTop (26.0f);
+            g.setColour (col::text.withAlpha (0.22f)); g.drawRect (rule, 1.0f);
+            g.setColour (Colours::white.withAlpha (0.25f)); g.drawRect (rule.translated (0.0f, 1.0f).withTrimmedTop (0.0f), 0.5f);
         }
     }
 
+    static void innerShadow (Graphics& g, Rectangle<float> r, float depth, float alpha)
+    {
+        g.setGradientFill (ColourGradient (Colours::black.withAlpha (alpha), 0.0f, r.getY(), Colours::transparentBlack, 0.0f, r.getY() + depth, false));
+        g.fillRect (r.withHeight (depth));
+        g.setGradientFill (ColourGradient (Colours::black.withAlpha (alpha * 0.6f), r.getX(), 0.0f, Colours::transparentBlack, r.getX() + depth * 0.6f, 0.0f, false));
+        g.fillRect (r.withWidth (depth * 0.6f));
+    }
+
+    // a figure's window: a sunk well with a glass face over it
     static void glassOver (Graphics& g, Rectangle<float> r, Colour tint)
     {
         g.setColour (col::well); g.fillRect (r);
         if (! tint.isTransparent()) { g.setColour (tint); g.fillRect (r); }
+        // the glass: a faint sheen across the upper part, falling off downward
+        g.setGradientFill (ColourGradient (Colours::white.withAlpha (0.07f), 0.0f, r.getY(), Colours::transparentWhite, 0.0f, r.getY() + r.getHeight() * 0.45f, false));
+        g.fillRect (r);
+        innerShadow (g, r, 10.0f, 0.4f);
         bevel (g, r.expanded (1.0f), false);
         g.setColour (col::ink.withAlpha (0.12f)); g.drawRect (r.reduced (3.0f), 1.0f);
     }
 
     void drawWell (Graphics& g, Rectangle<float> r) { glassOver (g, r, Colours::transparentBlack); }
 
-    // a control field set into the panel: shadow along its top edge
+    // a control field set into the panel
     static void drawInset (Graphics& g, Rectangle<float> r)
     {
         g.setColour (col::inset); g.fillRect (r);
+        innerShadow (g, r, 5.0f, 0.22f);
         bevel (g, r, false);
+    }
+
+    // the shadow a plate casts on the case beneath it: three soft layers, offset downward
+    void castShadow (Graphics& g, Rectangle<float> r)
+    {
+        for (int i = 3; i >= 1; --i)
+        {
+            const float k = (float) i;
+            g.setColour (Colours::black.withAlpha (0.09f));
+            g.fillRoundedRectangle (r.translated (0.0f, 1.5f * k).expanded (1.5f * k), 2.0f + 2.0f * k);
+        }
     }
 
     // a brass face: what is selected, or pressed
@@ -146,8 +177,8 @@ namespace hy
             { "resonance", "Resonance: how long the glass rings on by itself. Higher gives a longer, more bell-like sustain." },
             { "drift", "Drift: slow random wobble of pitch and tone, like an unevenly turning glass. 0 is steady." },
             { "driftrate", "Drift rate: speed of the Drift wobble, from slow (0) to fast (10)." },
-            { "swell", "Overtone: which harmonic of each note is boosted (2 is the octave, 3 the octave and fifth, and so on)." },
-            { "overlvl", "Overtone level: how loud the boosted harmonic is." },
+            { "swell", "Overtone: which harmonic of each note Overtone level boosts: 2 is the octave, 3 the octave and fifth, and so on." },
+            { "overlvl", "Overtone level: how loud the harmonic chosen in Overtone is. 0 is off." },
             { "third", "Difference tone: the low ghost note heard when two notes sound together (Tartini tone). Adds weight to intervals." },
             { "treadle", "Treadle pulse: a regular push in speed and pressure, about once a second, like a foot pedal driving the glasses." },
             { "bellows", "Wind sag: pipe and reed notes lose a little pitch and power when many keys are held, as from a small bellows." },
@@ -168,10 +199,10 @@ namespace hy
             { "bray", "Buzz: a buzzing rattle on each note, like a harp's bray pins." },
             { "glasslvl", "Glass level: volume of the glass sound (Finger and Spindle) in the mix." },
             { "level", "Output level: volume of the whole instrument before the room and echo." },
-            { "sympathy", "Sympathetic ring: unplayed notes ring softly along with the played ones, like open piano strings." },
+            { "sympathy", "Sympathetic resonance: notes you are not playing ring softly along with the ones you are, like open piano strings." },
             { "keyspread", "Key panning: low notes to the left, high notes to the right. 0 keeps every note centred." },
             { "eqloud", "Equal loudness: evens out perceived loudness across the keyboard so low and high notes sound equally loud." },
-            { "excite", "Side-chain input: audio from the side-chain input sets the glasses ringing. Route a track to the plug-in's side chain." },
+            { "excite", "Side-chain excite: audio sent to the plug-in's side-chain input sets the glasses ringing. Choose the source in Logic's side-chain menu." },
             { "jacklvl", "Level: volume of the plucked harpsichord strings." },
             { "choirs", "Strings per key: one string, two strings in unison, two with one an octave up, or three." },
             { "pluckpos", "Pluck position: where the string is plucked. Near the end (0) is thin and nasal; toward the middle (10) is round." },
@@ -184,22 +215,22 @@ namespace hy
             { "tinedecay", "Decay: how long the tines and bells ring, from short (0) to long (10)." },
             { "pipelvl", "Pipe level: volume of the organ flue pipes." },
             { "pipereg", "Register: octave of the pipes: 16 ft is an octave below, 8 ft at pitch, 4 ft an octave above." },
-            { "pipeflue", "Pipe tone: stopped pipes (0, hollow, odd harmonics) to open pipes (10, full and bright)." },
+            { "pipeflue", "Pipe openness: stopped pipes at 0 (hollow, odd harmonics) to open pipes at 10 (full and bright)." },
             { "chiff", "Chiff: the breathy spit at the start of each pipe note." },
             { "pedal", "Bass pipe: adds a pipe an octave below to notes under C3." },
-            { "pipespeech", "Pipe onset: how slowly pipe notes start and stop. 0 is immediate." },
+            { "pipespeech", "Pipe attack: how slowly pipe notes start and stop. 0 is immediate." },
             { "trumpet", "Reed level: volume of the reed pipes." },
             { "reedstop", "Reed type: the reed pipe's character: trumpet (bright), clarinet (hollow) or oboe (nasal)." },
-            { "janissary", "Percussion: volume of the drum, cymbal and triangle stop." },
+            { "janissary", "Percussion level: volume of the drum, cymbal and triangle stop." },
             { "janinst", "Percussion type: which percussion sounds, or all of them spread across the keyboard." },
             { "janmode", "Percussion trigger: struck by each key you play, or in rhythm by the Barrels (page 2)." },
             { "acttype", "Mechanism: which instrument's key and mechanism noise is heard." },
-            { "actlvl", "Noise level: volume of key clicks and mechanism knocks on each note." },
-            { "actvar", "Variation: how much each click differs from the last in pitch and level." },
+            { "actlvl", "Key noise: volume of the key clicks and mechanism knocks on each note." },
+            { "actvar", "Key noise variation: how much each click differs from the last in pitch and level." },
             { "bglvl", "Running noise: a constant hum and whirr of the mechanism, heard under the notes." },
             { "pedalnoise", "Pedal noise: the thump and damper sound when the sustain pedal (CC 64) is pressed or released." },
-            { "idle", "Running noise plays: always, or only while you play (it fades out 1.5 s after the last note)." },
-            { "space", "Room: the reverb's room type, from open air (no walls) to a large cathedral." },
+            { "idle", "Noise between notes: On keeps the running noise and room tone sounding when nothing is played; Off fades them out 1.5 s after the last note." },
+            { "space", "Room type: the reverb's room, from open air (no walls) to a large cathedral." },
             { "revmix", "Reverb mix: how much reverb is heard. 0 is dry." },
             { "revdecay", "Reverb decay: how long the reverb tail lasts, from short (0) to very long (10)." },
             { "echotype", "Echo type: plain repeats, or the colour of a famous echo: a whispering gallery, many fast repeats, or a dome." },
@@ -207,42 +238,42 @@ namespace hy
             { "echodiv", "Echo sync: echo time as a note value of the project tempo. Free uses Echo time instead." },
             { "echotime", "Echo time: time between repeats, from short (0) to long (10). Used when Echo sync is Free." },
             { "echowarp", "Echo pitch bend: each new note bends the pitch of the echoes already sounding." },
-            { "roomtone", "Room tone: the quiet background air of an empty room." },
+            { "roomtone", "Room tone: the quiet air of an empty room, under everything." },
             { "mwidth", "Width: stereo width of the whole instrument. 0 is mono, 10 is widest." },
             { "mdepth", "Depth: distance of the whole instrument from the listener. Higher sounds further away: quieter, duller and more reverberant." },
             { "sand", "Grain level: volume of the granular layer, cut from the instrument's own sound." },
             { "grainms", "Grain length: length of each grain, from short clicks (0) to long smears (10)." },
             { "density", "Grain rate: how many grains start each second. Low gives separate grains; high gives a smooth cloud." },
-            { "scatter", "Spread in time: how far back in the last 1.5 s each grain is taken from. 0 follows the playing closely." },
+            { "scatter", "Spray: how far back in the last 1.5 s each grain is taken from. 0 takes every grain from the newest sound." },
             { "gpitch", "Grain pitch: transposition of the grains in semitones above the played notes." },
             { "freeze", "Freeze: holds the current sound and keeps playing grains from it." },
-            { "grainsync", "Length sync: grain length as a note value of the project tempo. Free uses Grain length instead." },
+            { "grainsync", "Grain length sync: grain length as a note value of the project tempo. Free uses Grain length instead." },
             { "pendamt", "Amount: how far the pendulum moves the finger and body settings. Its motion is chaotic, never repeating exactly." },
             { "pendrate", "Rate: speed of the pendulum's swing, from slow (0) to fast (10)." },
-            { "pendsync", "Sync: one swing per note value of the project tempo. Free uses Rate instead." },
+            { "pendsync", "Rate sync: one swing per note value of the project tempo. Free uses Rate instead." },
             { "pendlen", "Chaos: length of the lower arm. Longer makes the motion wilder and less regular." },
-            { "pendswing", "Start swing: how far the pendulum is pulled back when playback starts." },
+            { "pendswing", "Swing: how far the pendulum is pulled back when playback starts. Larger gives wilder motion." },
             { "orramt", "Amount: how far the four planets move their settings. Each moves in a slow, regular cycle at its own speed." },
-            { "orryear", "Cycle length: time of one Earth orbit, from a few seconds (0) to four minutes (10). The other planets follow in proportion." },
-            { "orrsync", "Cycle sync: one Earth orbit per this many bars of the project tempo. Free uses Cycle length instead." },
+            { "orryear", "Cycle length: time of one Earth orbit, from a few seconds (0) to four minutes (10). Used when Cycle sync is Free." },
+            { "orrsync", "Cycle sync: one Earth orbit per this many bars of the project. Free uses Cycle length instead." },
             { "orrmoves", "Target: what the planets move: the tone (bowl modes, vowel, resonance, overtone), the finger, or the body." },
             { "dronelvl", "Level: volume of the drone, a note that sounds continuously while the Drone is on." },
             { "dronenote", "Note: the drone's pitch." },
             { "dronefollow", "Follow keys: the drone takes the pitch of the lowest key you hold." },
             { "droneoct", "Octave: the drone's octave." },
             { "dronefifth", "Add fifth: adds a second drone a fifth above." },
-            { "dronewidth", "Width: how far apart the drone and its fifth sit in the stereo field." },
+            { "dronewidth", "Stereo width: how far apart the drone and its fifth sit, left and right." },
             { "dronedepth", "Distance: how far back the drone sits: quieter and duller." },
             { "seqmode", "Step order: the barrels change step in turn (with a chance of jumping) or by a throw of two dice." },
-            { "chance", "Change chance: how likely the barrels are to jump to another step instead of the next." },
+            { "chance", "Jump chance: how likely the barrels are to jump to a random step instead of the next one." },
             { "every", "Step length: how many bars each barrel step lasts." },
             { "gradus", "Overtone range: how complex the overtones the barrels choose may be. Low keeps to octaves and fifths." },
             { "bdepth", "Amount: how far the barrel pins move the finger and body settings at each step." },
-            { "figures", "Arpeggiate keys: held keys are played as patterns in time with the project, instead of sounding directly." },
-            { "latch", "Latch: the pattern keeps playing after you let go of the keys, until you play a new chord." },
+            { "figures", "Arpeggiator: held keys are played as patterns in time with the project, instead of sounding directly." },
+            { "latch", "Latch: the pattern keeps playing after you let go of the keys, until you play new keys." },
             { "dicebias", "Dice weight: 5 is fair dice. Lower favours rare outer sums; higher favours the common middle ones. Also used by Barrels when Step order is By dice." },
-            { "tpm", "Rotation speed: barrel steps follow the bars at 0; above 0 the barrels turn at their own speed, independent of tempo." },
-            { "shift", "Change knock: a wooden knock each time the barrels change step." },
+            { "tpm", "Free rotation: at 0 the barrel steps follow the bars of the project; above 0 the barrels turn at their own speed." },
+            { "shift", "Step knock: a wooden knock each time the barrels move to a new step." },
             { "arkon", "Ark: the text you type shapes the tone and rhythm, one syllable at a time." },
             { "arkdepth", "Amount: how strongly each syllable's vowel and length shape the tone." },
             { "sing", "Singing: the Ark plays a melody from the text while you hold keys: one voice, or four-part harmony." },
@@ -308,7 +339,7 @@ namespace hy
         if (id == "reedstop") return pick ({ "Trumpet", "Clarinet", "Oboe" });
         if (id == "janinst") return pick ({ "All, by key", "Bass drum", "Cymbal", "Triangle", "Cannon" });
         if (id == "janmode") return pick ({ "Keys", "Barrels" });
-        if (id == "idle") return pick ({ "Always", "While playing" });
+        if (id == "idle") return pick ({ "On", "Off" });
         if (id == "grainsync") return pick ({ "Free", "1/32", "1/16", "1/8", "1/4", "1/2" });
         if (id == "pendsync") return pick ({ "Free", "1/4", "1/2", "1 bar", "2 bars", "4 bars", "8 bars" });
         if (id == "orrsync") return pick ({ "Free", "1 bar", "2 bars", "4 bars", "8 bars", "16 bars", "32 bars" });
@@ -324,24 +355,13 @@ namespace hy
         return String (v);
     }
 
-    void RowLook::drawLinearSlider (Graphics& g, int, int y, int, int h, float, float, float, Slider::SliderStyle, Slider& s)
-    {
-        // a fine slot filled in the module's colour up to an index, marked at each whole number of the ten
-        const float cy = (float) y + (float) h * 0.5f;
-        const float x0 = 3.0f, x1 = (float) s.getWidth() - 3.0f;
-        const float px = x0 + (x1 - x0) * (float) jlimit (0.0, 1.0, s.getValue() / 10.0);
-        const bool hot = s.isMouseOverOrDragging();
-        g.setColour (col::slot); g.fillRect (Rectangle<float> (x0, cy - 1.5f, x1 - x0, 3.0f));
-        g.setColour (Colours::black.withAlpha (0.3f)); g.fillRect (Rectangle<float> (x0, cy - 1.5f, x1 - x0, 1.0f));
-        g.setColour (accent.withAlpha (hot ? 1.0f : 0.85f)); g.fillRect (Rectangle<float> (x0, cy - 1.5f, px - x0, 3.0f));
-        g.setColour (col::faint);
-        for (int i = 0; i <= 10; ++i)
-            g.fillRect (Rectangle<float> (std::round (x0 + (x1 - x0) * (float) i / 10.0f), cy + 2.5f, 1.0f, i % 5 == 0 ? 2.5f : 1.0f));
-        g.setColour (hot ? col::mark : col::index);
-        g.fillRect (Rectangle<float> (std::round (px) - 1.5f, cy - 4.5f, 3.0f, 9.0f));
-    }
+    void RowLook::drawLinearSlider (Graphics&, int, int, int, int, float, float, float, Slider::SliderStyle, Slider&) {}
 
     //==========================================================================
+    // Every setting has one form: its name and value on the first line; below, an arrow at each end and a
+    // track between them, ticked at each step, filled up to the index. Continuous settings step by 0.5 of
+    // 10; settings with set positions step from one position to the next. Drag or click the track, or
+    // click an arrow. Option-click resets, double-click types a value, right-click for MIDI learn.
     Row::Row (AudioProcessorValueTreeState& apvts, const String& id, const String& l)
         : label (l), paramId (id)
     {
@@ -355,62 +375,48 @@ namespace hy
                 stepLo = roundToInt (rg.start);
                 steps = roundToInt (rg.end - rg.start) + 1;
             }
-        }
-        slider.setSliderStyle (Slider::LinearHorizontal);
-        slider.setRepaintsOnMouseActivity (true);
-        slider.setTextBoxStyle (Slider::NoTextBox, false, 0, 0);
-        slider.setLookAndFeel (&look);
-        slider.setRange (0.0, 10.0, 0.5);
-        slider.setMouseDragSensitivity (240);
-        slider.setWantsKeyboardFocus (false);
-        slider.setMouseClickGrabsKeyboardFocus (false);
-        slider.setDoubleClickReturnValue (false, 0.0);
-        slider.onType = [this] { typeValue(); };
-        slider.onMenu = [this] { showMenu(); };
-        addAndMakeVisible (slider);
-        if (param != nullptr)
-        {
-            attachment = std::make_unique<ParameterAttachment> (*param, [this] (float v)
-            {
-                if (steps > 0) { repaint(); return; }
-                slider.setValue (std::round (20.0 * param->convertTo0to1 (v)) / 2.0, dontSendNotification);
-                repaint();
-            });
-            slider.onReset = [this] { attachment->setValueAsCompleteGesture (param->convertFrom0to1 (param->getDefaultValue())); };
-            slider.onDragStart = [this] { attachment->beginGesture(); };
-            slider.onDragEnd   = [this] { attachment->endGesture(); };
-            slider.onValueChange = [this]
-            {
-                attachment->setValueAsPartOfGesture (param->convertFrom0to1 ((float) slider.getValue() / 10.0f));
-                repaint();
-            };
+            attachment = std::make_unique<ParameterAttachment> (*param, [this] (float) { repaint(); });
             attachment->sendInitialUpdate();
         }
+        setRepaintsOnMouseActivity (true);
     }
 
-    Row::~Row() { attachment.reset(); slider.setLookAndFeel (nullptr); }
+    Row::~Row() { attachment.reset(); }
 
     bool Row::isChoice() const { return steps > 0; }
 
+    // positions on the track: 21 for a continuous setting (0 to 10 by 0.5), one per step otherwise
+    int Row::positions() const { return steps > 0 ? steps : 21; }
+
     int Row::stepNow() const
     {
-        if (param == nullptr || steps == 0) return 0;
-        return jlimit (0, steps - 1, roundToInt (param->convertFrom0to1 (param->getValue())) - stepLo);
+        if (param == nullptr) return 0;
+        if (steps > 0) return jlimit (0, steps - 1, roundToInt (param->convertFrom0to1 (param->getValue())) - stepLo);
+        return roundToInt (param->getValue() * 20.0f);
     }
 
     void Row::setStep (int i)
     {
-        if (param == nullptr || steps == 0) return;
-        i = jlimit (0, steps - 1, i);
-        param->beginChangeGesture();
-        param->setValueNotifyingHost (param->convertTo0to1 ((float) (stepLo + i)));
-        param->endChangeGesture();
+        if (param == nullptr) return;
+        i = jlimit (0, positions() - 1, i);
+        const float v = steps > 0 ? param->convertTo0to1 ((float) (stepLo + i)) : (float) i / 20.0f;
+        param->setValueNotifyingHost (v);
         repaint();
     }
 
-    void Row::mouseDoubleClick (const MouseEvent&) { if (! isChoice()) typeValue(); }
+    Rectangle<float> Row::trackArea() const { return getLocalBounds().toFloat().withTrimmedTop (13.0f).withHeight (9.0f).reduced (16.0f, 0.0f); }
 
-    // the value typed over in place, 0 to 10; Return sets it, Escape or a click elsewhere leaves it
+    int Row::positionAt (float x) const
+    {
+        const auto t = trackArea();
+        const int n = positions();
+        if (n <= 1) return 0;
+        if (steps > 0 && steps <= 12) return jlimit (0, n - 1, (int) ((x - t.getX()) / (t.getWidth() / (float) n)));   // cells
+        return jlimit (0, n - 1, roundToInt ((x - t.getX()) / t.getWidth() * (float) (n - 1)));
+    }
+
+    void Row::mouseDoubleClick (const MouseEvent& e) { if (! isChoice() && e.position.y < 13.0f) typeValue(); }
+
     void Row::typeValue()
     {
         if (param == nullptr || isChoice()) return;
@@ -423,7 +429,7 @@ namespace hy
         entry->setColour (TextEditor::focusedOutlineColourId, col::accent);
         entry->setText (valueText(), false);
         entry->selectAll();
-        entry->setBounds (getLocalBounds().withHeight (15).removeFromRight (56));
+        entry->setBounds (getLocalBounds().withHeight (13).removeFromRight (48));
         addAndMakeVisible (*entry);
         entry->grabKeyboardFocus();
         auto done = [this] (bool apply)
@@ -441,7 +447,6 @@ namespace hy
         entry->onFocusLost = [done] { done (false); };
     }
 
-    // right-click: tie the control to a MIDI controller, or untie it
     void Row::showMenu()
     {
         if (param == nullptr || state == nullptr) return;
@@ -466,35 +471,30 @@ namespace hy
         });
     }
 
-    // a stepped row: the arrows at either end, the steps between them
-    Rectangle<float> Row::stepArea() const { return getLocalBounds().toFloat().withTrimmedTop (13.0f).withHeight (9.0f); }
-
     void Row::mouseDown (const MouseEvent& e)
     {
+        if (param == nullptr) return;
         if (e.mods.isPopupMenu()) { showMenu(); return; }
-        if (! isChoice()) return;
         if (e.mods.isAltDown()) { param->beginChangeGesture(); param->setValueNotifyingHost (param->getDefaultValue()); param->endChangeGesture(); repaint(); return; }
-        const auto a = stepArea();
-        const int now = stepNow();
-        if (e.position.x < a.getX() + 16.0f)       { pressedSide = -1; setStep (now - 1); }
-        else if (e.position.x > a.getRight() - 16.0f) { pressedSide = 1; setStep (now + 1); }
-        else if (e.position.y >= a.getY() - 3.0f)
-        {
-            const float w = (a.getWidth() - 32.0f) / (float) steps;
-            setStep ((int) ((e.position.x - a.getX() - 16.0f) / w));
-        }
-        else setStep ((now + 1) % steps);   // a click on the name moves on one step, round to the first
+        const auto t = trackArea();
+        param->beginChangeGesture();
+        gesture = true;
+        if (e.position.x < t.getX())           { pressedSide = -1; setStep (stepNow() - 1); }
+        else if (e.position.x > t.getRight())  { pressedSide = 1;  setStep (stepNow() + 1); }
+        else if (e.position.y >= 11.0f)        { dragging = true; setStep (positionAt (e.position.x)); }
         pressedAt = Time::getMillisecondCounter();
         repaint();
     }
 
-    void Row::mouseUp (const MouseEvent&) { pressedSide = 0; repaint(); }
+    void Row::mouseDrag (const MouseEvent& e) { if (dragging) setStep (positionAt (e.position.x)); }
 
-    void Row::resized()
+    void Row::mouseUp (const MouseEvent&)
     {
-        slider.setVisible (! isChoice());
-        slider.setBounds (getLocalBounds().withTrimmedTop (12));
+        if (gesture && param != nullptr) param->endChangeGesture();
+        gesture = dragging = false; pressedSide = 0; repaint();
     }
+
+    void Row::resized() {}
 
     // What a setting needs before it can be heard, as an instruction naming the control to change
     static String inactiveWhy (AudioProcessorValueTreeState& s, const String& id)
@@ -502,36 +502,36 @@ namespace hy
         auto v = [&s] (const char* p) { auto* a = s.getRawParameterValue (p); return a != nullptr ? a->load() : 1.0f; };
         auto off = [&v] (const char* p) { return v (p) < 0.001f; };
         const bool bell = ! (v ("morph") > 0.98f && off ("laybell"));
-        if ((id == "chladni" || id == "chexp" || id == "shell" || id == "water") && ! bell) return "Bell body only";
-        if (id == "chexp" && off ("chladni")) return "Raise Bowl modes";
-        if (id == "stiffness" && (v ("morph") < 0.02f || v ("morph") > 1.98f) && off ("laymemb")) return "Membrane body only";
-        if (id == "driftrate" && off ("drift")) return "Raise Drift";
-        if (id == "swell" && off ("overlvl")) return "Raise Overtone level";
-        if ((id == "choirs" || id == "pluckpos" || id == "quill" || id == "buff" || id == "lute") && off ("jacklvl")) return "Raise Level";
-        if ((id == "tinehard" || id == "tinedecay") && off ("comblvl") && off ("combstyle")) return "Raise Tine or Bell level";
-        if ((id == "pipereg" || id == "pipeflue" || id == "chiff" || id == "pipespeech" || id == "pedal") && off ("pipelvl")) return "Raise Pipe level";
-        if (id == "bellows" && off ("pipelvl") && off ("trumpet")) return "Raise Pipe or Reed level";
-        if (id == "reedstop" && off ("trumpet")) return "Raise Reed level";
-        if ((id == "janinst" || id == "janmode") && off ("janissary")) return "Raise Percussion";
-        if ((id == "acttype" || id == "actvar") && off ("actlvl")) return "Raise Noise level";
-        if (id == "idle" && off ("bglvl") && off ("roomtone")) return "Raise Running noise";
-        if ((id == "space" || id == "revdecay") && off ("revmix")) return "Raise Reverb mix";
-        if ((id == "echotype" || id == "echodiv" || id == "echotime" || id == "echowarp") && off ("echo")) return "Raise Echo level";
-        if (id == "echotime" && v ("echodiv") > 0.5f) return "Set Echo sync to Free";
-        if ((id == "grainms" || id == "density" || id == "scatter" || id == "gpitch" || id == "freeze" || id == "grainsync") && off ("sand")) return "Raise Grain level";
-        if (id == "grainms" && v ("grainsync") > 0.5f) return "Set Length sync to Free";
-        if ((id == "pendrate" || id == "pendlen" || id == "pendswing" || id == "pendsync") && off ("pendamt")) return "Raise Amount";
-        if (id == "pendrate" && v ("pendsync") > 0.5f) return "Set Sync to Free";
-        if ((id == "orryear" || id == "orrsync" || id == "orrmoves") && off ("orramt")) return "Raise Amount";
-        if (id == "orryear" && v ("orrsync") > 0.5f) return "Set Cycle sync to Free";
-        if ((id == "dronenote" || id == "droneoct" || id == "dronefifth" || id == "dronewidth" || id == "dronedepth" || id == "dronefollow") && off ("dronelvl")) return "Raise Level";
-        if (id == "dronewidth" && v ("dronefifth") < 0.5f) return "Turn Add fifth on";
-        if (id == "dronenote" && v ("dronefollow") > 0.5f) return "Set by the lowest key";
-        if (id == "chance" && v ("seqmode") > 0.5f) return "Order: In turn only";
-        if (id == "latch" && v ("figures") < 0.5f && v ("seqmode") < 1.5f) return "Turn Arpeggiate on";
-        if (id == "dicebias" && v ("seqmode") < 0.5f) return "Order: By dice only";
-        if (id == "shift" && v ("seqmode") > 0.5f) return "Order: In turn only";
-        if ((id == "strict" || id == "florid" || id == "syllable") && off ("arkdepth") && v ("sing") < 0.5f) return "Raise Amount or Singing";
+        if ((id == "chladni" || id == "chexp" || id == "shell" || id == "water") && ! bell) return "the body has no glass bell";
+        if (id == "chexp" && off ("chladni")) return "Bowl modes is at 0";
+        if (id == "stiffness" && (v ("morph") < 0.02f || v ("morph") > 1.98f) && off ("laymemb")) return "the body has no water membrane";
+        if (id == "driftrate" && off ("drift")) return "Drift is at 0";
+        if (id == "swell" && off ("overlvl")) return "Overtone level is at 0";
+        if ((id == "choirs" || id == "pluckpos" || id == "quill" || id == "buff" || id == "lute") && off ("jacklvl")) return "Level is at 0";
+        if ((id == "tinehard" || id == "tinedecay") && off ("comblvl") && off ("combstyle")) return "Tine level and Bell level are at 0";
+        if ((id == "pipereg" || id == "pipeflue" || id == "chiff" || id == "pipespeech" || id == "pedal") && off ("pipelvl")) return "Pipe level is at 0";
+        if (id == "bellows" && off ("pipelvl") && off ("trumpet")) return "Pipe level and Reed level are at 0";
+        if (id == "reedstop" && off ("trumpet")) return "Reed level is at 0";
+        if ((id == "janinst" || id == "janmode") && off ("janissary")) return "Percussion level is at 0";
+        if ((id == "acttype" || id == "actvar") && off ("actlvl")) return "Key noise is at 0";
+        if (id == "idle" && off ("bglvl") && off ("roomtone")) return "Running noise and Room tone are at 0";
+        if ((id == "space" || id == "revdecay") && off ("revmix")) return "Reverb mix is at 0";
+        if ((id == "echotype" || id == "echodiv" || id == "echotime" || id == "echowarp") && off ("echo")) return "Echo level is at 0";
+        if (id == "echotime" && v ("echodiv") > 0.5f) return "Echo sync is set to a note value";
+        if ((id == "grainms" || id == "density" || id == "scatter" || id == "gpitch" || id == "freeze" || id == "grainsync") && off ("sand")) return "Grain level is at 0";
+        if (id == "grainms" && v ("grainsync") > 0.5f) return "Grain length sync is set to a note value";
+        if ((id == "pendrate" || id == "pendlen" || id == "pendswing" || id == "pendsync") && off ("pendamt")) return "Amount is at 0";
+        if (id == "pendrate" && v ("pendsync") > 0.5f) return "Rate sync is set to a note value";
+        if ((id == "orryear" || id == "orrsync" || id == "orrmoves") && off ("orramt")) return "Amount is at 0";
+        if (id == "orryear" && v ("orrsync") > 0.5f) return "Cycle sync is set to a note value";
+        if ((id == "dronenote" || id == "droneoct" || id == "dronefifth" || id == "dronewidth" || id == "dronedepth" || id == "dronefollow") && off ("dronelvl")) return "Level is at 0";
+        if (id == "dronewidth" && v ("dronefifth") < 0.5f) return "Add fifth is off";
+        if (id == "dronenote" && v ("dronefollow") > 0.5f) return "Follow keys is on";
+        if (id == "chance" && v ("seqmode") > 0.5f) return "Step order is By dice";
+        if (id == "latch" && v ("figures") < 0.5f && v ("seqmode") < 1.5f) return "Arpeggiator is off";
+        if (id == "dicebias" && v ("seqmode") < 0.5f) return "Step order is In turn";
+        if (id == "shift" && v ("seqmode") > 0.5f) return "Step order is By dice";
+        if ((id == "strict" || id == "florid" || id == "syllable") && off ("arkdepth") && v ("sing") < 0.5f) return "Amount is at 0 and Singing is off";
         return {};
     }
 
@@ -543,8 +543,12 @@ namespace hy
         static const char* modIds[10] = { "pressure", "moisture", "grit", "bowspeed", "morph", "chladni", "resonance", "bray", "vowel", "swell" };
         if (auto* proc = dynamic_cast<HyaloProcessor*> (&state->processor))
             for (int k = 0; k < 10; ++k) if (paramId == modIds[k] && std::abs (proc->uiMod[(size_t) k].load()) > 1.0e-3f) by = proc->uiModBy[(size_t) k].load();
-        if (w == why && by == movedBy) return;
-        why = w; movedBy = by;
+        // the mover is held for two seconds after it was last seen, so the help line does not flicker
+        const auto now = Time::getMillisecondCounter();
+        if (by != 0) { movedBy = by; movedSeen = now; }
+        else if (now - movedSeen > 2000) movedBy = 0;
+        if (w == why) return;
+        why = w;
         applyAlpha();
         repaint();
     }
@@ -555,58 +559,62 @@ namespace hy
         if (movedBy & 1) who.add ("Barrels");
         if (movedBy & 2) who.add ("Pendulum");
         if (movedBy & 4) who.add ("Orrery");
-        if (movedBy & 8) who.add ("Treadle (Spindle)");
-        return who.isEmpty() ? String() : "Being moved by " + who.joinIntoString (" and ") + ". Turn that module off to hold this setting still.";
+        if (movedBy & 8) who.add ("Treadle pulse (Spindle)");
+        return who.isEmpty() ? String() : "Moved now by " + who.joinIntoString (" and ") + ".";
     }
 
     String Row::valueText() const
     {
         if (param == nullptr) return {};
         if (isChoice()) return stepName (paramId, stepLo + stepNow());
-        const double x = slider.getValue();
-        return String (x, std::abs (x - std::round (x)) < 0.01 ? 0 : 1);
+        const float x = (float) stepNow() / 2.0f;
+        return String (x, std::fmod (x, 1.0f) == 0.0f ? 0 : 1);
     }
 
     void Row::paint (Graphics& g)
     {
-        auto r = getLocalBounds().toFloat();
-        const auto top = r.withHeight (13.0f);
+        const auto top = getLocalBounds().toFloat().withHeight (13.0f);
         hy::label (g, label, top, Justification::centredLeft, col::label, sans (11.0f));
-        const float lw = (float) GlyphArrangement::getStringWidthInt (sans (11.0f), label);
-        if (movedBy != 0)
-        {
-            // a mechanism is moving this setting: a small mark in the mark colour after the name
-            g.setColour (col::mark); g.fillEllipse (lw + 5.0f, top.getCentreY() - 2.5f, 5.0f, 5.0f);
-        }
         if (state != nullptr)
             if (auto* pr = dynamic_cast<HyaloProcessor*> (&state->processor); pr != nullptr && pr->isLocked (paramId))
-                hy::label (g, "kept", top.withTrimmedLeft (lw + (movedBy != 0 ? 14.0f : 6.0f)).withWidth (40.0f), Justification::centredLeft, col::faint, sans (9.0f));
-        hy::label (g, why.isNotEmpty() ? why : valueText(), top, Justification::centredRight, why.isNotEmpty() ? col::mid : col::text, sans (11.0f));
-        if (! isChoice()) return;
+                hy::label (g, "kept", top.withTrimmedLeft ((float) GlyphArrangement::getStringWidthInt (sans (11.0f), label) + 6.0f).withWidth (40.0f), Justification::centredLeft, col::faint, sans (9.0f));
+        hy::label (g, valueText(), top, Justification::centredRight, col::text, sans (11.0f));
 
-        // the steps: an arrow at each end, a cell for each step, the chosen one filled
-        const auto a = stepArea();
-        const int now = stepNow();
+        const auto t = trackArea();
+        const int n = positions(), now = stepNow();
         const bool pressing = pressedSide != 0 && Time::getMillisecondCounter() - pressedAt < 400;
         const auto mp = isMouseOver() ? getMouseXYRelative().toFloat() : Point<float> (-1.0f, -1.0f);
+        const float cy = t.getCentreY();
         for (int side = -1; side <= 1; side += 2)
         {
-            const auto b = side < 0 ? a.withWidth (14.0f) : a.withLeft (a.getRight() - 14.0f);
+            const auto b = Rectangle<float> (side < 0 ? 0.0f : (float) getWidth() - 14.0f, t.getY(), 14.0f, t.getHeight());
             const bool down = pressing && pressedSide == side;
             if (down) { g.setColour (col::text.withAlpha (0.18f)); g.fillRect (b); }
-            const float cx = b.getCentreX(), cy = b.getCentreY(), d = (float) side;
+            const float cx = b.getCentreX(), d = (float) side;
             Path chev; chev.startNewSubPath (cx - 2.0f * d, cy - 3.5f); chev.lineTo (cx + 2.0f * d, cy); chev.lineTo (cx - 2.0f * d, cy + 3.5f);
-            const bool canMove = side < 0 ? now > 0 : now < steps - 1;
+            const bool canMove = side < 0 ? now > 0 : now < n - 1;
             g.setColour (! canMove ? col::faint : (b.contains (mp) || down) ? col::mark : col::text);
             g.strokePath (chev, PathStrokeType (1.6f, PathStrokeType::mitered, PathStrokeType::butt));
         }
-        const float w = (a.getWidth() - 32.0f) / (float) steps;
-        for (int i = 0; i < steps; ++i)
-        {
-            auto cell = Rectangle<float> (a.getX() + 16.0f + w * (float) i, a.getCentreY() - 3.0f, w, 6.0f).reduced (jmin (1.5f, w * 0.15f), 0.0f);
-            g.setColour (i == now ? look.accent : col::slot);
-            g.fillRect (cell);
-        }
+        // the track: a slot filled up to the index, a tick at each step (at each whole number for 0 to 10)
+        const float x0 = t.getX(), x1 = t.getRight();
+        const bool cells = steps > 0 && steps <= 12;
+        const float cw = (x1 - x0) / (float) n;
+        const float px = cells ? x0 + cw * ((float) now + 0.5f) : x0 + (x1 - x0) * (float) now / (float) (n - 1);
+        // the slot is cut into the plate: shadow on its upper edge, light on its lower
+        g.setColour (col::slot); g.fillRect (Rectangle<float> (x0, cy - 1.5f, x1 - x0, 3.0f));
+        g.setColour (Colours::black.withAlpha (0.3f)); g.fillRect (Rectangle<float> (x0, cy - 1.5f, x1 - x0, 1.0f));
+        g.setColour (Colours::white.withAlpha (0.35f)); g.fillRect (Rectangle<float> (x0, cy + 1.5f, x1 - x0, 1.0f));
+        g.setColour (look.accent); g.fillRect (Rectangle<float> (x0, cy - 1.0f, px - x0, 2.5f));
+        g.setColour (col::faint);
+        if (cells) for (int i = 1; i < n; ++i) g.fillRect (Rectangle<float> (std::round (x0 + cw * (float) i), cy - 3.5f, 1.0f, 7.0f));
+        else for (int i = 0; i <= 10; ++i) g.fillRect (Rectangle<float> (std::round (x0 + (x1 - x0) * (float) i / 10.0f), cy + 2.5f, 1.0f, i % 5 == 0 ? 2.5f : 1.0f));
+        // the index: a small raised cap that throws a shadow to its lower right
+        const auto cap = Rectangle<float> (std::round (px) - 2.0f, cy - 5.0f, 4.0f, 10.0f);
+        g.setColour (Colours::black.withAlpha (0.25f)); g.fillRect (cap.translated (1.0f, 1.0f));
+        const auto capC = t.expanded (0.0f, 3.0f).contains (mp) || dragging ? col::mark : col::index;
+        g.setGradientFill (ColourGradient (capC.brighter (0.35f), 0.0f, cap.getY(), capC.darker (0.2f), 0.0f, cap.getBottom(), false));
+        g.fillRect (cap);
     }
 
     //==========================================================================
@@ -719,7 +727,7 @@ void GlassView::paint (Graphics& g)
     drawWell (g, wellR);
     int sounding = 0;
     for (size_t i = 0; i < HyaloProcessor::numVoices; ++i) if (proc.uiNote[i].load() >= 0) ++sounding;
-    label (g, "Glasses: notes sounding", { 12, 4, 300, 20 }, Justification::centredLeft, col::text, sans (11.0f, true));
+    label (g, "Voices", { 12, 4, 300, 20 }, Justification::centredLeft, col::text, sans (11.0f, true));
     juce::ignoreUnused (sounding);
     Graphics::ScopedSaveState save (g);
     g.reduceClipRegion (wellR.toNearestInt());
@@ -841,13 +849,6 @@ void GlassView::paint (Graphics& g)
     g.strokePath (circle (c, 9.0f), PathStrokeType (1.25f));
     g.fillPath (circle (c, 2.5f));
 
-    // the wet finger resting on the rim of each glass that sounds, where the player touches it
-    for (const auto& v : vs)
-    {
-        const float R = rimRadius (v.note), lv = jlimit (0.0f, 1.0f, v.level * 6.0f);
-        g.setColour (col::wText.withAlpha (0.4f + 0.6f * lv));
-        g.fillEllipse (Rectangle<float> (9.0f, 5.0f).withCentre ({ c.x, c.y - R }));
-    }
 
     // note table
     const float tx = r.getWidth() - 360.0f - 12.0f;
@@ -856,13 +857,13 @@ void GlassView::paint (Graphics& g)
     label (g, "Hz", { tx + 60, 16, 60, 14 }, Justification::centredRight, col::wMid, head);
     label (g, "Cents", { tx + 130, 16, 60, 14 }, Justification::centredRight, col::wMid, head);
     label (g, "Level", { tx + 200, 16, 60, 14 }, Justification::centredRight, col::wMid, head);
-    label (g, "Played by", { tx + 270, 16, 90, 14 }, Justification::centredRight, col::wMid, head);
-    static const char* by[4] = { "Keys", "Barrels", "Ark", "Walzer" };
+    label (g, "Source", { tx + 270, 16, 90, 14 }, Justification::centredRight, col::wMid, head);
+    static const String by[4] = { "Keys", "Barrels", "Ark", "W" + String (CharPointer_UTF8 ("\xc3\xbc")) + "rfelspiel" };
     const bool scala = proc.scalaName().isNotEmpty();
     g.setColour (col::wFaint); g.drawHorizontalLine (36, tx, tx + 360.0f);
     static const char* names[12] = { "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" };
     if (vs.empty())
-        label (g, "No note sounding", { tx, 46, 200, 14 }, Justification::centredLeft, col::wMid, sans (11.0f));
+        label (g, "n/a", { tx, 46, 200, 14 }, Justification::centredLeft, col::wMid, sans (11.0f));
     for (size_t i = 0; i < vs.size(); ++i)
     {
         const auto& v = vs[i];
@@ -1101,7 +1102,7 @@ void BodyPanel::mouseUp (const MouseEvent&)
 void BodyPanel::paint (Graphics& g)
 {
     drawRaised (g, getLocalBounds().toFloat());
-    label (g, "Body material", { 12, 4, 200, 20 }, Justification::centredLeft, col::text, sans (11.0f, true));
+    label (g, "Body", { 12, 4, 200, 20 }, Justification::centredLeft, col::text, sans (11.0f, true));
 
     const float morph = proc.param ("morph");
     const float w = (tileArea.getWidth() - 36.0f) / 4.0f;
@@ -1247,7 +1248,9 @@ StringArray Module::paramIds() const
 bool Module::isOn() const
 {
     if (isOnFn) return isOnFn();
-    return powerParam == nullptr || apvts.getRawParameterValue (powerParam)->load() > 0.5f;
+    if (powerParam != nullptr && apvts.getRawParameterValue (powerParam)->load() < 0.5f) return false;
+    for (auto& id : levelIds) if (apvts.getRawParameterValue (id)->load() > 0.001f) return true;
+    return levelIds.isEmpty();
 }
 
 void Module::mouseDown (const MouseEvent& e)
@@ -1258,8 +1261,15 @@ void Module::mouseDown (const MouseEvent& e)
     if ((powerParam != nullptr || setOnFn) && powerArea.contains (e.position))
     {
         press (3);
-        if (setOnFn) setOnFn (! isOn());
-        else { beginP (apvts, powerParam); setP (apvts, powerParam, isOn() ? 0.0f : 1.0f); endP (apvts, powerParam); }
+        const bool turnOn = ! isOn();
+        if (setOnFn) setOnFn (turnOn);
+        else if (powerParam != nullptr) { beginP (apvts, powerParam); setP (apvts, powerParam, turnOn ? 1.0f : 0.0f); endP (apvts, powerParam); }
+        if (turnOn && ! levelIds.isEmpty())
+        {
+            bool any = false;
+            for (auto& id : levelIds) any = any || apvts.getRawParameterValue (id)->load() > 0.001f;
+            if (! any) { beginP (apvts, levelIds[0].toRawUTF8()); setP (apvts, levelIds[0].toRawUTF8(), levelOn); endP (apvts, levelIds[0].toRawUTF8()); }
+        }
         repaint();
         return;
     }
@@ -1414,6 +1424,7 @@ HeaderBar::HeaderBar (HyaloProcessor& p) : proc (p)
 
 HeaderBar::~HeaderBar()
 {
+    Desktop::getInstance().removeGlobalMouseListener (&clickAway);
     proc.apvts.removeParameterListener ("temper", this);
     proc.apvts.removeParameterListener ("homekey", this);
     proc.apvts.removeParameterListener ("droneon", this);
@@ -1440,11 +1451,16 @@ void HeaderBar::startNaming (bool search)
     nameField->setWantsKeyboardFocus (true);
     nameField->grabKeyboardFocus();
     nameField->selectAll();
+    // a click anywhere else closes the field without saving or searching
+    clickAway.keep = nameField.get();
+    clickAway.onAway = [this] { endNaming (false); };
+    Desktop::getInstance().addGlobalMouseListener (&clickAway);
 }
 
 void HeaderBar::endNaming (bool save)
 {
     if (nameField == nullptr) return;
+    Desktop::getInstance().removeGlobalMouseListener (&clickAway);
     const auto text = nameField->getText();
     // remove the field after this callback returns; the keyboard goes back to the host (musical typing)
     MessageManager::callAsync ([sp = SafePointer<HeaderBar> (this), save, text]
@@ -1523,8 +1539,8 @@ void HeaderBar::resized()
     aBox      = abBox.withWidth (22);
     bBox      = abBox.withLeft (abBox.getRight() - 22);
     blendBox  = abBox.withTrimmedLeft (24).withTrimmedRight (24);
-    widthBox  = { col (4) + half + gap, y, quarter, h };
-    depthBox  = { widthBox.getRight() + gap, y, quarter, h };
+    widthBox  = { col (4) + half + gap, y, half, h };
+    depthBox  = {};
     if (nameField != nullptr) nameField->setBounds (presetBox.reduced (2));
 }
 
@@ -1589,7 +1605,7 @@ void HeaderBar::paint (Graphics& g)
 
     {
         drawInset (g, pageBox.toFloat());
-        static const char* pages[2] = { "Instrument", "Effects, time" };
+        static const char* pages[2] = { "Instrument", "Effects" };
         const float pw = (float) (pageBox.getWidth() - 4) / 2.0f;
         for (int i = 0; i < 2; ++i)
         {
@@ -1627,7 +1643,19 @@ void HeaderBar::paint (Graphics& g)
         else drawRaised (g, f);
         label (g, text, f, Justification::centred, b.contains (mp) ? col::mark : col::text, sans (11.0f));
     };
-    key (saveBox, "Save");
+    {
+        // Save: a disk
+        auto f = saveBox.toFloat();
+        if (sunk (saveBox)) { drawInset (g, f); f = f.translated (0.0f, 1.0f); } else drawRaised (g, f);
+        const auto d = Rectangle<float> (14.0f, 14.0f).withCentre (f.getCentre());
+        g.setColour (saveBox.contains (mp) ? col::mark : col::text);
+        Path disk;
+        disk.startNewSubPath (d.getX(), d.getY()); disk.lineTo (d.getRight() - 3.0f, d.getY()); disk.lineTo (d.getRight(), d.getY() + 3.0f);
+        disk.lineTo (d.getRight(), d.getBottom()); disk.lineTo (d.getX(), d.getBottom()); disk.closeSubPath();
+        g.strokePath (disk, PathStrokeType (1.2f));
+        g.fillRect (Rectangle<float> (d.getX() + 3.0f, d.getY(), d.getWidth() - 7.0f, 4.0f));
+        g.drawRect (Rectangle<float> (d.getX() + 3.0f, d.getCentreY() + 1.0f, d.getWidth() - 6.0f, d.getHeight() * 0.5f - 1.0f), 1.0f);
+    }
     {
         auto f = throwBox.toFloat();
         if (sunk (throwBox)) { drawInset (g, f); f = f.translated (0.0f, 1.0f); } else drawRaised (g, f);
@@ -1661,15 +1689,15 @@ void HeaderBar::paint (Graphics& g)
         const float pos = proc.morphPos >= 0.0f ? proc.morphPos : (float) proc.abSlot;
         g.setColour (col::slot); g.fillRect (Rectangle<float> (x0, cy - 1.0f, x1 - x0, 2.0f));
         g.setColour (blendBox.contains (mp) ? col::mark : col::index); g.fillRect (Rectangle<float> (x0 + (x1 - x0) * pos - 1.5f, cy - 5.0f, 3.0f, 10.0f));
-        label (g, proc.morphPos >= 0.0f ? "Blend " + String (roundToInt (proc.morphPos * 100.0f)) + "% B" : String ("Blend A to B"),
+        label (g, String (roundToInt (pos * 100.0f)) + "%",
                bl.withHeight (14.0f).translated (0.0f, 1.0f), Justification::centred, col::mid, sans (8.5f));
     }
 
     // Width and Depth of the whole instrument: small scales of 0 to 10
-    for (int i = 0; i < 2; ++i)
+    for (int i = 0; i < 1; ++i)
     {
-        const auto b = (i == 0 ? widthBox : depthBox);
-        const char* id = i == 0 ? "mwidth" : "mdepth";
+        const auto b = widthBox;
+        const char* id = "mwidth";
         drawInset (g, b.toFloat());
         const float v = std::round (proc.apvts.getParameter (id)->getValue() * 20.0f) / 2.0f;
         label (g, i == 0 ? "Width" : "Depth", b.toFloat().reduced (5.0f, 2.0f).withHeight (13.0f), Justification::centredLeft, col::label, sans (9.5f));
@@ -1708,28 +1736,15 @@ void HeaderBar::mouseDown (const MouseEvent& e)
     if (pos.x < pageBox.getX() - 8)
     {
         // the player's own settings: colours, voices, MPE, oversampling, the dice throw, compact view
-        PopupMenu m, colours, voicesMenu, dice, reach, within;
+        PopupMenu m, colours, voicesMenu;
         for (int i = 0; i < schemeCount(); ++i) colours.addItem (i + 1, schemeName (i));
         static const int vn[5] = { 4, 6, 8, 12, 16 };
         const int vNow = roundToInt (proc.param ("voices"));
         for (int i = 0; i < 5; ++i) voicesMenu.addItem (101 + i, String (vn[i]), true, i == vNow);
-        static const char* reachNames[5] = { "Very near (small changes)", "Near", "Middle", "Far", "Anywhere" };
-        const int rNow = jlimit (0, 4, roundToInt (proc.apvts.getParameter ("searchdist")->getValue() * 4.0f));
-        for (int i = 0; i < 5; ++i) reach.addItem (701 + i, reachNames[i], true, i == rNow);
-        dice.addSubMenu ("How far a throw moves", reach);
-        dice.addItem (711, "Keep the room and echo", true, proc.param ("keeproom") > 0.5f);
-        dice.addItem (712, "Keep the instrument levels", true, proc.param ("keepstops") > 0.5f);
-        dice.addItem (713, "Keep the tuning", true, proc.param ("keeptuning") > 0.5f);
-        dice.addItem (401, "Same results each session", true, proc.param ("seedlock") > 0.5f);
-        within.addItem (500, "Any folder", true, proc.throwFolder == 0);
-        for (int i = 0; i < 6; ++i) within.addItem (501 + i, HyaloProcessor::folderNames()[i], true, proc.throwFolder == i + 1);
-        dice.addSubMenu ("Throw within", within);
-        m.addSubMenu ("Dice throw", dice);
-        m.addSubMenu ("Colours", colours);
+        m.addSubMenu ("Themes", colours);
         m.addSubMenu ("Voices", voicesMenu);
-        m.addItem (201, "MPE", true, proc.param ("mpe") > 0.5f);
         m.addItem (301, "Oversampling 2" + String (CharPointer_UTF8 ("\xc3\x97")), true, proc.param ("oversample") > 0.5f);
-        m.addItem (601, "Compact view", true, compact);
+        m.addItem (601, "Compact", true, compact);
         m.addSeparator();
         m.addItem (-1, "Hyalophone " + String (JucePlugin_VersionString), false);
         m.showMenuAsync (PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (Rectangle<int> (16, 10, 120, 28))),
@@ -1747,10 +1762,17 @@ void HeaderBar::mouseDown (const MouseEvent& e)
                 if (r == 401) { toggle ("seedlock"); return; }
                 if (r >= 500 && r <= 506) { sp->proc.throwFolder = r - 500; return; }
                 if (r == 601) { sp->compact = ! sp->compact; if (sp->onCompact) sp->onCompact (sp->compact); return; }
-                applyScheme (r - 1);
-                if (HyaloProcessor::userPresetDir().createDirectory())
-                    HyaloProcessor::userPresetDir().getChildFile ("Scheme.txt").replaceWithText (String (r - 1));
-                if (auto* ed = sp->findParentComponentOfClass<HyaloEditor>()) ed->applySectionColours();
+                if (r < 1 || r > schemeCount()) return;
+                // the theme is applied after the menu has closed, so no part of the menu is left on screen
+                const int theme = r - 1;
+                MessageManager::callAsync ([sp, theme]
+                {
+                    if (! sp) return;
+                    applyScheme (theme);
+                    if (HyaloProcessor::userPresetDir().createDirectory())
+                        HyaloProcessor::userPresetDir().getChildFile ("Scheme.txt").replaceWithText (String (theme));
+                    if (auto* ed = sp->findParentComponentOfClass<HyaloEditor>()) { ed->applySectionColours(); ed->repaint(); }
+                });
             });
         return;
     }
@@ -1862,6 +1884,7 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
       search (p.apvts, "W" + String (CharPointer_UTF8 ("\xc3\xbc")) + "rfelspiel", nullptr), drone (p.apvts, "Drone", "droneon")
 {
     addAndMakeVisible (content);
+    content.onPaint = [this] (Graphics& g) { paintContent (g); };
     for (Component* c : allModules())
         content.addAndMakeVisible (c);
     content.addAndMakeVisible (header);
@@ -1884,22 +1907,25 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
     };
     fill (rail,    { { "pressure", "Pressure" }, { "moisture", "Moisture" }, { "grit", "Grit" }, { "bowspeed", "Bow speed" },
                      { "attack", "Attack" }, { "release", "Release" }, { "lift", "Lift squeal" }, { "warmup", "Warm-up drift" } });
-    fill (spindle, { { "resonance", "Resonance" }, { "drift", "Drift" }, { "driftrate", "Drift rate" }, { "swell", "Overtone" },
-                     { "overlvl", "Overtone level" }, { "third", "Difference tone" }, { "treadle", "Treadle pulse" }, { "bellows", "Wind sag" }, { "irreg", "Key variation" } });
-    fill (casing,  { { "case", "Body resonance" }, { "bray", "Buzz" }, { "glasslvl", "Glass level" }, { "level", "Output level" },
-                     { "sympathy", "Sympathetic ring" }, { "keyspread", "Key panning" }, { "eqloud", "Equal loudness" }, { "excite", "Side-chain input" } });
+    fill (spindle, { { "resonance", "Resonance" }, { "drift", "Drift" }, { "driftrate", "Drift rate" }, { "overlvl", "Overtone level" }, { "swell", "Overtone" },
+                     { "third", "Difference tone" }, { "treadle", "Treadle pulse" }, { "bellows", "Wind sag" }, { "irreg", "Key variation" } });
+    fill (casing,  { { "level", "Output level" }, { "glasslvl", "Glass level" }, { "case", "Body resonance" }, { "bray", "Buzz" },
+                     { "sympathy", "Sympathetic resonance" }, { "keyspread", "Key panning" }, { "eqloud", "Equal loudness" }, { "excite", "Side-chain excite" } });
     fill (jacks,   { { "jacklvl", "Level" }, { "choirs", "Strings per key" }, { "pluckpos", "Pluck position" }, { "quill", "Quill hardness" }, { "buff", "Felt mute" }, { "lute", "Lute stop" } });
     fill (comb,    { { "comblvl", "Tine level" }, { "combstyle", "Bell level" }, { "tinehard", "Hardness" }, { "tinedecay", "Decay" } });
-    fill (pipes,   { { "pipelvl", "Pipe level" }, { "pipereg", "Register" }, { "pipeflue", "Pipe tone" }, { "chiff", "Chiff" }, { "pedal", "Bass pipe" },
-                     { "pipespeech", "Pipe onset" }, { "trumpet", "Reed level" }, { "reedstop", "Reed type" } });
-    fill (noise,   { { "acttype", "Mechanism" }, { "actlvl", "Noise level" }, { "actvar", "Variation" }, { "bglvl", "Running noise" }, { "pedalnoise", "Pedal noise" }, { "idle", "Running noise plays" },
-                     { "janissary", "Percussion" }, { "janinst", "Percussion type" }, { "janmode", "Percussion trigger" } });
-    fill (room,    { { "space", "Room" }, { "revmix", "Reverb mix" }, { "revdecay", "Reverb decay" }, { "echotype", "Echo type" }, { "echo", "Echo level" },
-                     { "echodiv", "Echo sync" }, { "echotime", "Echo time" }, { "echowarp", "Echo pitch bend" }, { "roomtone", "Room tone" } });
-    fill (sand,    { { "sand", "Grain level" }, { "grainms", "Grain length" }, { "density", "Grain rate" }, { "scatter", "Spread in time" }, { "gpitch", "Grain pitch" }, { "freeze", "Freeze" }, { "grainsync", "Length sync" } });
-    fill (pendulum, { { "pendamt", "Amount" }, { "pendrate", "Rate" }, { "pendsync", "Sync" }, { "pendlen", "Chaos" }, { "pendswing", "Start swing" } });
-    fill (orrery,  { { "orramt", "Amount" }, { "orryear", "Cycle length" }, { "orrsync", "Cycle sync" }, { "orrmoves", "Target" } });
-    fill (drone,   { { "dronelvl", "Level" }, { "dronenote", "Note" }, { "dronefollow", "Follow keys" }, { "droneoct", "Octave" }, { "dronefifth", "Add fifth" }, { "dronewidth", "Width" }, { "dronedepth", "Distance" } });
+    fill (pipes,   { { "pipelvl", "Pipe level" }, { "pipereg", "Register" }, { "pipeflue", "Pipe openness" }, { "chiff", "Chiff" }, { "pipespeech", "Pipe attack" },
+                     { "pedal", "Bass pipe" }, { "trumpet", "Reed level" }, { "reedstop", "Reed type" } });
+    fill (noise,   { { "actlvl", "Key noise" }, { "acttype", "Mechanism" }, { "actvar", "Key noise variation" }, { "pedalnoise", "Pedal noise" },
+                     { "bglvl", "Running noise" }, { "idle", "Noise between notes" },
+                     { "janissary", "Percussion level" }, { "janinst", "Percussion type" }, { "janmode", "Percussion trigger" } });
+    fill (room,    { { "revmix", "Reverb mix" }, { "space", "Room type" }, { "revdecay", "Reverb decay" }, { "echo", "Echo level" }, { "echotype", "Echo type" },
+                     { "echotime", "Echo time" }, { "echodiv", "Echo sync" }, { "echowarp", "Echo pitch bend" }, { "roomtone", "Room tone" } });
+    fill (sand,    { { "sand", "Grain level" }, { "grainms", "Grain length" }, { "grainsync", "Grain length sync" }, { "density", "Grain rate" }, { "scatter", "Spray" },
+                     { "gpitch", "Grain pitch" }, { "freeze", "Freeze" } });
+    fill (pendulum, { { "pendamt", "Amount" }, { "pendrate", "Rate" }, { "pendsync", "Rate sync" }, { "pendlen", "Chaos" }, { "pendswing", "Swing" } });
+    fill (orrery,  { { "orramt", "Amount" }, { "orrmoves", "Target" }, { "orryear", "Cycle length" }, { "orrsync", "Cycle sync" } });
+    fill (drone,   { { "dronelvl", "Level" }, { "dronenote", "Note" }, { "droneoct", "Octave" }, { "dronefollow", "Follow keys" }, { "dronefifth", "Add fifth" },
+                     { "dronewidth", "Stereo width" }, { "dronedepth", "Distance" } });
     fill (search,  { { "dicebias", "Dice weight" }, { "latch", "Latch" } });
 
     // the dice (new values for this module's settings) and the undo arrow on each module
@@ -1944,6 +1970,18 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
     room.glyphH = 112;
     room.actualSize = true;
 
+    // the levels that make each module audible
+    drone.levelIds = { "dronelvl" };
+    jacks.levelIds = { "jacklvl" };
+    comb.levelIds = { "comblvl", "combstyle" };
+    pipes.levelIds = { "pipelvl", "trumpet" };
+    noise.levelIds = { "actlvl", "bglvl", "janissary" };
+    room.levelIds = { "revmix", "echo" };   room.levelOn = 0.3f;
+    sand.levelIds = { "sand" };
+    orrery.levelIds = { "orramt" };
+    pendulum.levelIds = { "pendamt" };
+    ark.levelIds = { "arkdepth", "sing" };
+
     // what each module does, for the help line when the pointer is on its name
     rail.help     = "Finger: the wet finger rubbing the glass rim. Shapes the attack, brightness and roughness of every glass note.";
     drone.help    = "Drone: a held note under everything you play, at the pitch set here or following your lowest key.";
@@ -1979,11 +2017,18 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
     barrels.inUse  = [=] { return true; };
     ark.inUse      = [=] { return above ("arkdepth") || (proc.param ("sing") > 0.5f && proc.keysActiveUi()); };
     search.inUse   = [=] { return proc.keysActiveUi(); };
-    for (Module* m : allModules()) m->beatPhase = [this] { return (float) std::fmod (std::max (0.0, proc.uiPpq.load()), 2.0) * 0.5f; };
+    // the square blinks once every two beats at the project tempo, on the editor's own clock, so it blinks
+    // whether or not Logic is playing
+    for (Module* m : allModules()) m->beatPhase = [this]
+    {
+        const double beats = Time::getMillisecondCounterHiRes() / 1000.0 * jlimit (20.0, 400.0, proc.uiBpm.load()) / 60.0;
+        return (float) std::fmod (beats, 2.0) * 0.5f;
+    };
 
+    fill (barrels, { { "bdepth", "Amount" }, { "every", "Step length" } });
     barrels.addRow (std::make_unique<Row> (apvts, "seqmode", "Step order")).limitSteps (2);
-    fill (barrels, { { "chance", "Change chance" }, { "every", "Step length" }, { "gradus", "Overtone range" }, { "bdepth", "Amount" }, { "figures", "Arpeggiate keys" }, { "latch", "Latch" },
-                     { "tpm", "Rotation speed" }, { "shift", "Change knock" } });
+    fill (barrels, { { "chance", "Jump chance" }, { "gradus", "Overtone range" }, { "tpm", "Free rotation" }, { "shift", "Step knock" },
+                     { "figures", "Arpeggiator" }, { "latch", "Latch" } });
     barrels.actionText = "Drag MIDI";
     barrels.onDragFile = [this] { return proc.writeCapturedMidi (16.0); };
 
@@ -2251,42 +2296,38 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
     // ---- Stops page drawings ----
     jacks.drawGlyph = [this] (Graphics& g, Rectangle<float> r)
     {
-        // string from nut to bridge, pulled aside by the quill at the pluck point; felt pad when the buff stop is on
-        const float pos = proc.param ("pluckpos"), quillH = proc.param ("quill"), buff = proc.param ("buff"), lvl = proc.param ("jacklvl");
-        float act = 0.0f;
-        for (size_t i = 0; i < HyaloProcessor::numVoices; ++i) if (proc.uiNote[i].load() >= 0) act = jmax (act, proc.uiLevel[i].load());
-        const float x0 = 16.0f, x1 = r.getRight() - 16.0f, y = 52.0f, px = x0 + (x1 - x0) * pos;
-        const float amp = (6.0f + 10.0f * jlimit (0.0f, 1.0f, act * 6.0f)) * std::sin (time * 9.0f) * (lvl > 0.01f ? 1.0f : 0.0f);
-        Path str; str.startNewSubPath (x0, y); str.lineTo (px, y - amp); str.lineTo (x1, y);
-        g.setColour (gk::ink ().withAlpha (0.35f + 0.65f * lvl)); g.strokePath (str, PathStrokeType (1.4f));
-        g.setColour (gk::mid ()); g.fillRect (x0 - 4.0f, y - 10.0f, 3.0f, 20.0f); g.fillRect (x1 + 1.0f, y - 10.0f, 3.0f, 20.0f);
-        // the jack: a slip of wood with the quill (tongue) under the string; it rises when a key is down
-        const float lift = 9.0f * jlimit (0.0f, 1.0f, act * 6.0f) * (lvl > 0.01f ? 1.0f : 0.0f);
-        g.setColour (gk::ink ().withAlpha (0.8f));
-        g.drawRect (Rectangle<float> (px - 5.0f, y + 6.0f - lift, 10.0f, 20.0f), 1.1f);
-        g.drawLine (px, y + 14.0f - lift, px - 4.0f - 6.0f * quillH, y + 4.0f - lift, 1.0f + 1.2f * quillH);
-        if (buff > 0.02f)
+        // Above: the strings for one key (Strings per key), each a line from nut to bridge, with a mark where
+        // it is plucked (Pluck position) and, with Felt mute up, a felt pad by the bridge.
+        // Below: the harmonics the pluck gives. Plucking at a fraction p of the length silences every harmonic
+        // n with n p whole and weakens the rest by |sin (n pi p)| / n; a harder quill keeps more of the high ones.
+        const float pos = proc.param ("pluckpos"), quillH = proc.param ("quill"), buff = proc.param ("buff");
+        const bool lute = proc.param ("lute") > 0.5f;
+        const int choirs = jlimit (0, 3, roundToInt (proc.param ("choirs")));
+        const int nStr = choirs == 0 ? 1 : choirs == 3 ? 3 : 2;
+        const float x0 = 16.0f, x1 = r.getRight() - 16.0f;
+        const float p = lute ? 0.04f : pos, px = x0 + (x1 - x0) * p;
+        g.setColour (gk::mid ()); g.fillRect (x0 - 3.0f, 8.0f, 2.0f, 8.0f * (float) nStr + 6.0f); g.fillRect (x1 + 1.0f, 8.0f, 2.0f, 8.0f * (float) nStr + 6.0f);
+        for (int s2 = 0; s2 < nStr; ++s2)
         {
-            auto pad = Rectangle<float> (x0 + 8.0f, y - 16.0f, 22.0f, 12.0f + 4.0f * buff);
-            g.setColour (gk::ink ().withAlpha (0.15f + 0.5f * buff)); g.fillRect (pad);
-            g.setColour (gk::ink ()); g.drawRect (pad, 1.0f);
+            const float y = 14.0f + 8.0f * (float) s2;
+            g.setColour (gk::ink ()); g.fillRect (Rectangle<float> (x0, y - 0.5f, x1 - x0, 1.0f));
+            g.setColour (acc()); g.fillRect (Rectangle<float> (px - 1.5f, y - 3.0f, 3.0f, 6.0f));
         }
-        // the string's modes as plucked at this point: amplitude of mode n is |sin(n pi p)| / n^2
-        // (Bernoulli, Euler); a pluck at a node of mode n leaves it silent
+        if (buff > 0.01f) { g.setColour (gk::mid ().withAlpha (0.3f + 0.6f * buff)); g.fillRect (Rectangle<float> (x0 + 6.0f, 9.0f, 10.0f, 8.0f * (float) nStr + 4.0f)); }
+        label (g, "Nut", { x0, 2.0f, 40.0f, 8.0f }, Justification::centredLeft, gk::mid (), sans (7.5f));
+        label (g, "Bridge", { x1 - 40.0f, 2.0f, 40.0f, 8.0f }, Justification::centredRight, gk::mid (), sans (7.5f));
+        const float base = r.getBottom() - 12.0f, top = 18.0f + 8.0f * (float) nStr, hMax = base - top;
+        const int nh = 16;
+        const float bw = (x1 - x0) / (float) nh;
+        for (int n = 1; n <= nh; ++n)
         {
-            const float base = 110.0f, top = 84.0f, bx0 = x0 + 30.0f, bx1 = x1 - 30.0f;
-            g.setColour (gk::faint ()); g.fillRect (Rectangle<float> (bx0 - 4.0f, base, bx1 - bx0 + 8.0f, 1.0f));
-            for (int n = 1; n <= 12; ++n)
-            {
-                const float amp = std::abs (std::sin ((float) n * MathConstants<float>::pi * pos)) / (float) (n * n);
-                const float bx = bx0 + (bx1 - bx0) * (float) (n - 1) / 11.0f;
-                const float hgt = (base - top) * std::sqrt (amp / 1.0f);
-                g.setColour (n == 1 ? gk::text () : gk::ink ().withAlpha (0.75f));
-                g.fillRect (Rectangle<float> (bx - 1.0f, base - hgt, 2.0f, hgt));
-            }
+            const float amp = std::abs (std::sin ((float) n * MathConstants<float>::pi * p)) / std::pow ((float) n, 1.6f - 0.8f * quillH) * (1.0f - 0.7f * buff * (float) (n - 1) / (float) nh);
+            const float h = hMax * jlimit (0.0f, 1.0f, amp * 1.6f);
+            g.setColour (acc().withAlpha (0.85f));
+            g.fillRect (Rectangle<float> (x0 + bw * (float) (n - 1) + 1.0f, base - h, bw - 2.0f, h));
         }
-        label (g, "Nut", { x0 - 6.0f, 112.0f, 40.0f, 12.0f }, Justification::centredLeft, gk::mid (), sans (8.5f));
-        label (g, "Bridge", { x1 - 40.0f, 112.0f, 46.0f, 12.0f }, Justification::centredRight, gk::mid (), sans (8.5f));
+        g.setColour (gk::faint ()); g.fillRect (Rectangle<float> (x0, base, x1 - x0, 1.0f));
+        label (g, "Harmonics 1 to 16", { x0, base + 1.0f, 100.0f, 10.0f }, Justification::centredLeft, gk::mid (), sans (7.5f));
     };
     comb.drawGlyph = [this] (Graphics& g, Rectangle<float> r)
     {
@@ -2408,79 +2449,48 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
     };
     room.drawGlyph = [this] (Graphics& g, Rectangle<float> r)
     {
-        // The space's answer to the last key, as it happens: the direct sound, the room's first
-        // reflections (the taps the model uses), the reverberant decay at Sabine's RT60 and the echo's
-        // repeats, on a square-root time axis to 2 s. A cursor runs from the key; what it has passed is lit.
-        static const float ms[5][6] = { { 6, 9, 14, 19, 27, 36 }, { 3, 5, 8, 11, 15, 20 }, { 11, 22, 33, 44, 55, 66 }, { 15, 24, 33, 47, 61, 78 }, { 25, 41, 58, 79, 104, 135 } };
-        static const float gn[5][6] = { { .5f, .42f, .36f, .3f, .22f, .16f }, { .55f, .48f, .4f, .32f, .26f, .2f }, { .5f, .45f, .4f, .35f, .3f, .26f },
-                                        { .45f, .38f, .33f, .28f, .22f, .18f }, { .4f, .34f, .3f, .26f, .21f, .17f } };
+        // What one note leaves in the room over 4 seconds: the reverb as a fading area (as tall as Reverb mix,
+        // as long as Reverb decay), the echo's repeats as bars. A line runs from the last key played.
         static const float t60s[6] = { 3.5f, 1.4f, 0.7f, 2.2f, 3.0f, 7.0f };
-        static const char* full[6] = { "Open field", "Holywell Music Room, Oxford, 1748", "Kunstkammer, Schloss Ambras", "Galerie des Glaces, Versailles, 1684",
-                                       "Thomaskirche, Leipzig", "St Paul's Cathedral, London, 1710" };
         static const float eT[4] = { 1.0f, 0.31f, 0.17f, 0.26f }, eFb[4] = { 0.38f, 0.62f, 0.86f, 0.66f };
         const int sp = jlimit (0, 5, roundToInt (proc.param ("space"))), et = jlimit (0, 3, roundToInt (proc.param ("echotype")));
         const float mix = proc.eff ("revmix"), decay = proc.param ("revdecay"), echo = proc.eff ("echo"), etime = proc.param ("echotime");
-        const float t60 = sp == 0 ? decay : t60s[sp] * decay / 3.5f, span = 2000.0f;
-        // the cursor: time since the last key went down
-        float age = 1.0e9f, vel = 0.0f;
+        const float t60 = sp == 0 ? decay : t60s[sp] * decay / 3.5f, span = 4000.0f;
+        float age = 1.0e9f;
         for (int k = 0; k < HyaloProcessor::keyRing; ++k)
         {
             const auto e = proc.keyEvent (k);
             if (e.note < 0) break;
-            if (! e.up) { age = (float) ((proc.uiClock.load() - e.t) * 1000.0); vel = e.vel; break; }
+            if (! e.up) { age = (float) ((proc.uiClock.load() - e.t) * 1000.0); break; }
         }
-        const bool live = age < span;
-        auto lit = [&] (float tms) { return live && tms <= age; };
-        label (g, "RT60 " + String (t60, 1) + " s", { r.getRight() - 90.0f, 3.0f, 80.0f, 11.0f }, Justification::centredRight, gk::text (), sans (8.5f));
         const float x0 = 12.0f, x1 = r.getRight() - 12.0f, base = r.getBottom() - 15.0f, hMax = base - 20.0f;
-        auto X = [&] (float tms) { return x0 + (x1 - x0) * std::sqrt (jmax (0.0f, tms) / span); };
+        auto X = [&] (float tms) { return x0 + (x1 - x0) * jlimit (0.0f, 1.0f, tms / span); };
         g.setColour (gk::faint ()); g.fillRect (Rectangle<float> (x0, base, x1 - x0, 1.0f));
-        // reverberant decay: -60 dB in RT60 seconds, the area lit up to the cursor
-        const float scale = live ? 0.4f + 0.6f * vel : 1.0f;
-        Path env, area;
-        area.startNewSubPath (x0, base);
-        for (int i = 0; i <= 160; ++i)
+        if (mix > 0.001f)
         {
-            const float tms = span * (float) i / 160.0f, a = hMax * 0.85f * mix * scale * std::pow (10.0f, -3.0f * tms / (t60 * 1000.0f));
-            if (i == 0) env.startNewSubPath (X (tms), base - a); else env.lineTo (X (tms), base - a);
-            if (lit (tms)) area.lineTo (X (tms), base - a);
-            else if (live && i > 0) { area.lineTo (X (tms), base); break; }
-        }
-        if (live) { area.closeSubPath(); g.setColour (acc().withAlpha (0.18f)); g.fillPath (area); }
-        g.setColour (acc().withAlpha (0.8f)); g.strokePath (env, PathStrokeType (1.2f));
-        // the direct sound and the reflections
-        g.setColour (live ? gk::text () : gk::ink ()); g.fillRect (Rectangle<float> (x0 - 0.75f, base - hMax, 1.5f, hMax));
-        if (sp > 0)
-            for (int k = 0; k < 6; ++k)
+            Path area; area.startNewSubPath (x0, base);
+            for (int i = 0; i <= 120; ++i)
             {
-                const float tms = ms[sp - 1][k], h = hMax * gn[sp - 1][k] * scale;
-                g.setColour (lit (tms) ? gk::text () : gk::ink ().withAlpha (0.6f));
-                g.fillRect (Rectangle<float> (X (tms) - 0.6f, base - h, 1.2f, h));
+                const float tms = span * (float) i / 120.0f;
+                area.lineTo (X (tms), base - hMax * mix * std::pow (10.0f, -3.0f * tms / (t60 * 1000.0f)));
             }
-        // the echo's repeats
-        const float period = et == 0 ? etime : eT[et] * 1000.0f * etime / 380.0f;
-        for (int k = 1; k <= 24 && echo > 0.01f; ++k)
-        {
-            const float tms = period * (float) k, a = hMax * 0.75f * echo * scale * std::pow (eFb[et], (float) (k - 1));
-            if (tms > span || a < 1.0f) break;
-            g.setColour (lit (tms) ? acc() : gk::mid ());
-            g.fillRect (Rectangle<float> (X (tms) - 1.0f, base - a, 2.0f, a));
+            area.lineTo (x1, base); area.closeSubPath();
+            g.setColour (acc().withAlpha (0.35f)); g.fillPath (area);
         }
-        if (live) { g.setColour (gk::text ()); g.fillRect (Rectangle<float> (X (age) - 0.5f, base - hMax - 2.0f, 1.0f, hMax + 6.0f)); }
-        for (auto [tms, txt] : { std::pair<float, const char*> { 0.0f, "0" }, { 100.0f, "0.1" }, { 500.0f, "0.5" }, { 1000.0f, "1" }, { 2000.0f, "2 s" } })
-            label (g, txt, { X (tms) - (tms == 0.0f ? 0.0f : tms == 2000.0f ? 30.0f : 15.0f), base + 2.0f, 30.0f, 11.0f },
-                   tms == 0.0f ? Justification::centredLeft : tms == 2000.0f ? Justification::centredRight : Justification::centred, gk::mid (), sans (8.5f));
-        // the key to the marks, each word in the colour of what it names
-        float lx = x0;
-        auto key = [&] (Colour c, const String& txt)
+        const float period = et == 0 ? etime : eT[et] * 1000.0f * etime / 380.0f;
+        for (int k = 1; k <= 40 && echo > 0.01f; ++k)
         {
-            const float tw = (float) GlyphArrangement::getStringWidthInt (sans (8.5f), txt);
-            label (g, txt, { lx, 3.0f, tw + 2.0f, 11.0f }, Justification::centredLeft, c, sans (8.5f));
-            lx += tw + 10.0f;
-        };
-        key (gk::text (), "Reflections");
-        key (acc(), "Decay");
-        key (gk::mid (), "Echo");
+            const float tms = period * (float) k, a = hMax * echo * std::pow (eFb[et], (float) (k - 1));
+            if (tms > span || a < 1.0f) break;
+            g.setColour (gk::text ()); g.fillRect (Rectangle<float> (X (tms) - 1.0f, base - a, 2.0f, a));
+        }
+        if (age < span) { g.setColour (gk::mid ()); g.fillRect (Rectangle<float> (X (age) - 0.5f, base - hMax, 1.0f, hMax)); }
+        for (int s = 0; s <= 4; ++s)
+            label (g, String (s) + (s == 4 ? " s" : ""), { X ((float) s * 1000.0f) - (s == 0 ? 0.0f : s == 4 ? 30.0f : 15.0f), base + 2.0f, 30.0f, 11.0f },
+                   s == 0 ? Justification::centredLeft : s == 4 ? Justification::centredRight : Justification::centred, gk::mid (), sans (8.5f));
+        label (g, mix > 0.001f ? "Reverb fades out in " + String (t60, 1) + " s" : String ("Reverb off"), { x0, 3.0f, 160.0f, 11.0f }, Justification::centredLeft, gk::text (), sans (8.5f));
+        label (g, echo <= 0.01f ? String ("Echo off") : proc.param ("echodiv") > 0.5f ? "Echo every " + stepName ("echodiv", roundToInt (proc.param ("echodiv")))
+                                                  : "Echo every " + String (period / 1000.0f, 1) + " s", { x1 - 120.0f, 3.0f, 120.0f, 11.0f }, Justification::centredRight, gk::text (), sans (8.5f));
     };
     sand.drawGlyph = [this] (Graphics& g, Rectangle<float> r)
     {
@@ -2721,6 +2731,16 @@ HyaloEditor::~HyaloEditor() { stopTimer(); }
 
 void HyaloEditor::paint (Graphics& g) { g.fillAll (col::bg); }
 
+void HyaloEditor::paintContent (Graphics& g)
+{
+    const auto r = content.getLocalBounds().toFloat();
+    // the case: lighter where the light falls, near the top centre, darker toward the corners
+    g.setGradientFill (ColourGradient (col::bg.brighter (0.12f), r.getCentreX(), r.getY() + r.getHeight() * 0.25f, col::bg.darker (0.25f), r.getX(), r.getBottom(), true));
+    g.fillRect (r);
+    for (auto* ch : content.getChildren())
+        if (ch->isVisible() && ch != &header && ch != &helpLine) castShadow (g, ch->getBounds().toFloat());
+}
+
 void HyaloEditor::applySectionColours()
 {
     Module* rowsOf[3][5] = { { &rail, &drone, &jacks, &comb, &pipes }, { &spindle, &casing, &noise, &room, &sand }, { &orrery, &pendulum, &barrels, &ark, &search } };
@@ -2795,7 +2815,7 @@ void HyaloEditor::timerCallback()
             {
                 help = helpFor (row->getParamId());
                 if (help.isEmpty()) help = row->getLabel();
-                if (row->inactiveText().isNotEmpty()) help += "  Inactive now: " + row->inactiveText() + ".";
+                if (row->inactiveText().isNotEmpty()) help += "  No effect now: " + row->inactiveText() + ".";
                 if (row->movedByText().isNotEmpty()) help += "  " + row->movedByText();
                 break;
             }

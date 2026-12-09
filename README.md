@@ -14,3 +14,9 @@ Install: unzip to `~/Library/Audio/Plug-Ins/Components/`, then
 Saved presets: `Save` in the header writes `~/Library/Audio/Presets/inter_mission/Hyalophone/<name>.hyalo`; they appear in the preset menu under *Servata*.
 
 Fonts: Libre Caslon Text (SIL Open Font License 1.1, `Resources/fonts/LibreCaslonText-OFL.txt`).
+
+## Sources of musical data
+
+- Kircher, *Musurgia universalis* (Rome, 1650), book 8, Arca musarithmica, Syntagma I, Pinax I and II: the tables in `Source/Kircher.h` were converted from the transcription in Andrew A. Cashner's *arca* (https://github.com/andrewacashner/kircher). Copyright (c) 2022 Andrew A. Cashner. Redistribution and use in source and binary forms, with or without modification, are permitted provided that the copyright notice, this list of conditions and the following disclaimer are retained; neither the name of the author nor the names of contributors may be used to endorse or promote products derived from this software without specific prior written permission. THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES ARE DISCLAIMED.
+- *Musikalisches Würfelspiel*, K.516f (N. Simrock, Bonn): the 176 measures and the dice table in `Source/Wurfel.h` were converted from the ABC transcription in *mdg2abc* by Justine Leon A. Uro (https://github.com/justineuro/mdg2abc), licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+- ISO 226:2003 equal-loudness parameters (Equal loudness setting).

@@ -1,4 +1,5 @@
 #include "PluginProcessor.h"
+#include "Wurfel.h"
 #include "PluginEditor.h"
 #include <juce_dsp/juce_dsp.h>
 
@@ -64,7 +65,7 @@ const std::vector<ParamDef>& HyaloProcessor::paramDefs()
         { "gpitch",     "Grain Pitch",        "Grain Pitch",          0.0f, 12.0f,  0.0f,  -1.0f,  "st", true  },
         { "freeze",     "Freeze",             "Freeze",               0.0f,  1.0f,  0.0f,  -1.0f,  "",   true  },
         { "figures",    "",                   "Barrels Play",         0.0f,  1.0f,  0.0f,  -1.0f,  "",   false },
-        { "sing",       "",                   "Ark Sings",            0.0f,  1.0f,  0.0f,  -1.0f,  "",   false },
+        { "sing",       "",                   "Ark Sings",            0.0f,  2.0f,  0.0f,  -1.0f,  "",   false },
         { "janissary",  "Janissary",          "Janissary",            0.0f,  1.0f,  0.0f,  -1.0f,  "",   true  },
         { "janmode",    "",                   "Janissary Strike",     0.0f,  1.0f,  1.0f,  -1.0f,  "",   false },
         { "combstyle",  "Comb Style",         "Comb Style",           0.0f,  1.0f,  0.0f,  -1.0f,  "",   true  },
@@ -98,6 +99,16 @@ const std::vector<ParamDef>& HyaloProcessor::paramDefs()
         { "keyspread",  "",                   "Key Spread",           0.0f,  1.0f,  0.0f,  -1.0f,  "",   false },
         { "oversample", "",                   "Oversampling",         0.0f,  1.0f,  0.0f,  -1.0f,  "",   false },
         { "eqloud",     "",                   "Equal Loudness",       0.0f,  1.0f,  0.0f,  -1.0f,  "",   false },
+        { "dicebias",   "",                   "Dice Weight",         -1.0f,  1.0f,  0.0f,  -1.0f,  "",   false },
+        { "tpm",        "",                   "Barrel Speed",         0.0f, 60.0f,  0.0f,  -1.0f,  "",   false },
+        { "shift",      "",                   "Barrel Shift",         0.0f,  1.0f,  0.0f,  -1.0f,  "",   false },
+        { "seedlock",   "",                   "Repeatable Throws",    0.0f,  1.0f,  0.0f,  -1.0f,  "",   false },
+        { "dronefollow","",                   "Drone Follows",        0.0f,  1.0f,  0.0f,  -1.0f,  "",   false },
+        { "orrmoves",   "",                   "Orrery Moves",         0.0f,  2.0f,  0.0f,  -1.0f,  "",   false },
+        { "pendsync",   "",                   "Pendulum Sync",        0.0f,  6.0f,  0.0f,  -1.0f,  "",   false },
+        { "orrsync",    "",                   "Orrery Sync",          0.0f,  6.0f,  0.0f,  -1.0f,  "",   false },
+        { "grainsync",  "",                   "Grain Sync",           0.0f,  5.0f,  0.0f,  -1.0f,  "",   false },
+        { "arktable",   "",                   "Ark Tables",           0.0f,  1.0f,  0.0f,  -1.0f,  "",   false },
         { "exttune",    "",                   "External Tuning",      0.0f,  1.0f,  0.0f,  -1.0f,  "",   false },
         { "trumpet",    "Trumpet",            "Trumpet",              0.0f,  1.0f,  0.0f,  -1.0f,  "",   true  },
         { "treadle",    "",                   "Treadle",              0.0f,  1.0f,  0.0f,  -1.0f,  "",   false },
@@ -129,7 +140,7 @@ const std::vector<ParamDef>& HyaloProcessor::paramDefs()
         { "echotime",   "Echo Time",          "Echo Time",           40.0f,1500.0f, 380.0f, 300.0f, "ms", true  },
         { "pedalnoise", "Pedal Noise",        "Pedal Noise",          0.0f,  1.0f,  0.0f,  -1.0f,  "",   true  },
         { "barrels",    "",                   "Barrels",              0.0f,  1.0f,  0.0f,  -1.0f,  "",   false },
-        { "seqmode",    "",                   "Barrels or Dice",      0.0f,  1.0f,  0.0f,  -1.0f,  "",   false },
+        { "seqmode",    "",                   "Barrels or Dice",      0.0f,  2.0f,  0.0f,  -1.0f,  "",   false },
         { "chance",     "",                   "Chance",               0.0f,  1.0f,  0.3f,  -1.0f,  "",   false },
         { "every",      "",                   "Every",                1.0f,  8.0f,  2.0f,  -1.0f,  "bars", false },
         { "gradus",     "",                   "Gradus",               2.0f, 12.0f,  6.0f,  -1.0f,  "",   false },
@@ -169,6 +180,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout HyaloProcessor::createLayout
                           || pid == "acttype" || pid == "echotype" || pid == "janmode" || pid == "idle" || pid == "florid" || pid == "freeze" || pid == "keeproom" || pid == "keepstops" || pid == "keeptuning"
                           || pid == "figures" || pid == "sing" || pid == "dronenote" || pid == "droneoct" || pid == "dronefifth"
                           || pid == "voices" || pid == "mpe" || pid == "latch" || pid == "lute" || pid == "reedstop" || pid == "oversample" || pid == "exttune"
+                          || pid == "tpm" || pid == "seedlock" || pid == "dronefollow" || pid == "orrmoves" || pid == "pendsync" || pid == "orrsync" || pid == "grainsync" || pid == "arktable"
                           || (pid.endsWith ("on") && pid != "arkon" && d.max == 1.0f && d.def == 1.0f);
         juce::NormalisableRange<float> range (d.min, d.max, stepped ? 1.0f : 0.0f);
         if (d.skewCentre > 0.0f)
@@ -261,6 +273,7 @@ HyaloProcessor::HyaloProcessor()
     hitVelZone = fxUI.get ("Hit Velocity");
     cannonZone = fxUI.get ("Cannon Hit");
     echoZone = fxUI.get ("Echo Time");
+    grainZone = fxUI.get ("Grain Size");
     for (const auto& d : paramDefs())
         if (*d.faustLabel != 0)
             if (auto* z = fxUI.get (d.faustLabel))
@@ -358,6 +371,7 @@ void HyaloProcessor::noteOn (int note, float velocity, int channel)
     v.mpeBend = 1.0f;
     v.mpePressure = -1.0f;
     v.mpeSlide = -1.0f;
+    v.source = noteSource;
     v.baseHz = (float) keyHz (note);
     v.eqDb = juce::jlimit (-8.0f, 18.0f, equalLoudnessDb (v.baseHz));
     v.held = true;
@@ -500,7 +514,11 @@ void HyaloProcessor::renderVoices (juce::AudioBuffer<float>& buffer, int start, 
         // Drone (bourdon): one or two held notes under everything, on the same instrument settings
         {
             const float lvl = eff ("dronelvl") * idleGain;
-            const int note = juce::jlimit (12, 96, 12 * (1 + juce::roundToInt (param ("droneoct"))) + juce::roundToInt (param ("dronenote")));
+            int pc = juce::roundToInt (param ("dronenote"));
+            if (param ("dronefollow") > 0.5f && ! physicalKeys.isEmpty())   // the drone takes the lowest key held
+            { int lo = 127; for (int k : physicalKeys) lo = juce::jmin (lo, k); pc = lo % 12; followPc = pc; }
+            else if (param ("dronefollow") > 0.5f && followPc >= 0) pc = followPc;
+            const int note = juce::jlimit (12, 96, 12 * (1 + juce::roundToInt (param ("droneoct"))) + pc);
             for (int d = 0; d < 2; ++d)
             {
                 auto& v = drones[(size_t) d];
@@ -576,6 +594,7 @@ void HyaloProcessor::renderVoices (juce::AudioBuffer<float>& buffer, int start, 
             const size_t vi = juce::jmin ((size_t) (&v - voices.data()), (size_t) numVoices - 1);
             uiLevel[vi].store (juce::jmax (peak, uiLevel[vi].load() * 0.97f));
             uiNote[vi].store (v.note);
+            uiSource[vi].store (v.source);
 
             if (! v.held && ! v.sustained)
             {
@@ -634,6 +653,10 @@ void HyaloProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
         float x = (l.onFlag != nullptr && l.onFlag->load() < 0.5f) ? 0.0f : l.value->load();
         if (l.idleFollows) x *= idleGain;
         if (l.zone == echoZone && param ("echodiv") > 0.5f) x = echoSyncMs;
+        // Grain sync: each grain a note value at the host's tempo
+        if (l.zone == grainZone && grainZone != nullptr)
+            if (const int gs = juce::roundToInt (param ("grainsync")); gs > 0)
+            { static const double gf[6] = { 0, 1.0 / 32, 1.0 / 16, 1.0 / 8, 1.0 / 4, 1.0 / 2 }; x = (float) juce::jlimit (10.0, 400.0, 60000.0 / hostBpm * 4.0 * gf[gs]); }
         if (l.zone == echoZone && param ("echowarp") > 0.001f) x = juce::jlimit (40.0f, 1500.0f, x * warpRatio);
         *l.zone = x;
     }
@@ -666,6 +689,23 @@ void HyaloProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
     if (pos < numSamples)
         renderVoices (buffer, pos, numSamples);
     if (renderL != nullptr) { os->processSamplesDown (outBlock); renderL = renderR = nullptr; }
+
+    // Shift: the wooden knock of the barrels changing over (Componium), two damped modes and a little noise
+    if (const float sh = param ("shift"); sh > 0.001f || shiftEnv > 1.0e-4f)
+    {
+        auto* L = buffer.getWritePointer (0); auto* R = buffer.getWritePointer (1);
+        if (shiftHit > 0.0f) { shiftEnv = 1.0f; shiftHit = 0.0f; shiftPh[0] = shiftPh[1] = 0.0; }
+        const float dec = std::exp (-1.0f / (0.05f * (float) sr));
+        for (int i = 0; i < numSamples; ++i)
+        {
+            shiftPh[0] += 2.0 * juce::MathConstants<double>::pi * 160.0 / sr;
+            shiftPh[1] += 2.0 * juce::MathConstants<double>::pi * 430.0 / sr;
+            const float x = shiftEnv * sh * 0.35f * (0.7f * (float) std::sin (shiftPh[0]) + 0.3f * (float) std::sin (shiftPh[1]) + 0.25f * (shiftNoise.nextFloat() * 2.0f - 1.0f) * shiftEnv);
+            L[i] += x; R[i] += x;
+            shiftEnv *= dec;
+        }
+    }
+    else shiftHit = 0.0f;
 
     // Sympathy: the unplayed glasses answer the played ones
     if (param ("sympathy") > 0.001f)
@@ -879,7 +919,7 @@ namespace
                 const juce::String id (d.id);
                 // the search settings and the master settings belong to the player, never to a preset
                 if (id == "searchdist" || id == "keeproom" || id == "keepstops" || id == "keeptuning"
-                    || id == "master" || id == "mwidth" || id == "mdepth" || id == "voices" || id == "mpe" || id == "latch" || id == "oversample" || id == "exttune") continue;
+                    || id == "master" || id == "mwidth" || id == "mdepth" || id == "voices" || id == "mpe" || id == "latch" || id == "oversample" || id == "exttune" || id == "seedlock") continue;
                 bool have = false;
                 for (auto& kv : v) if (id == kv.first) have = true;
                 if (! have) v.push_back ({ d.id, d.def });
@@ -996,7 +1036,7 @@ void HyaloProcessor::setCurrentProgram (int i)
             if (xml->hasTagName (apvts.state.getType()))
             {
                 // the search settings and the master settings are yours, not part of a saved sound
-                static const char* own[] = { "searchdist", "keeproom", "keepstops", "keeptuning", "master", "mwidth", "mdepth", "voices", "mpe", "latch", "oversample", "exttune" };
+                static const char* own[] = { "searchdist", "keeproom", "keepstops", "keeptuning", "master", "mwidth", "mdepth", "voices", "mpe", "latch", "oversample", "exttune", "seedlock" };
                 constexpr int nOwn = (int) (sizeof (own) / sizeof (own[0]));
                 float keep[nOwn];
                 for (int k = 0; k < nOwn; ++k) keep[k] = param (own[k]);
@@ -1214,6 +1254,8 @@ void HyaloProcessor::randomiseParams (const juce::StringArray& ids, float dist, 
 
 void HyaloProcessor::throwState()
 {
+    // Repeatable throws: the same sequence of throws after every load, each from its number
+    if (param ("seedlock") > 0.5f) throwRng.setSeed ((juce::int64) 1650 * 7919 + throwCount + 1);
     // Move every sound parameter part of the way (Search distance) towards a fresh random value.
     // Seven throws in ten are consonant ones: constrained as above, then rendered and
     // its roughness measured; up to five tries, the smoothest kept. Then the loudness is evened out.
@@ -1222,7 +1264,7 @@ void HyaloProcessor::throwState()
     const bool keepRoom = param ("keeproom") > 0.5f, keepStops = param ("keepstops") > 0.5f, keepTuning = param ("keeptuning") > 0.5f;
     if (history.empty()) history.push_back ({ apvts.copyState(), param ("morph") / 3.0f, juce::jlimit (0.0f, 1.0f, 0.5f * (param ("grit") + param ("pressure"))) });
 
-    static const juce::StringArray fixed { "master", "mwidth", "mdepth", "voices", "mpe", "latch", "oversample", "exttune", "level", "trim", "searchdist", "keeproom", "keepstops", "keeptuning", "freeze", "strict", "figures", "sing", "idle", "janmode" };
+    static const juce::StringArray fixed { "master", "mwidth", "mdepth", "voices", "mpe", "latch", "oversample", "exttune", "seedlock", "tpm", "pendsync", "orrsync", "grainsync", "level", "trim", "searchdist", "keeproom", "keepstops", "keeptuning", "freeze", "strict", "figures", "sing", "idle", "janmode" };
     static const juce::StringArray room  { "space", "revmix", "revdecay", "echo", "echotype", "echotime", "roomtone" };
     static const juce::StringArray stops { "glasslvl", "jacklvl", "pluckpos", "quill", "buff", "choirs", "comblvl", "tinehard", "tinedecay",
                                            "pipelvl", "pipereg", "pipeflue", "chiff", "pedal", "actlvl", "acttype", "actvar", "bglvl", "pedalnoise", "janissary" };
@@ -1266,7 +1308,7 @@ void HyaloProcessor::throwState()
 // then the whole is evened out in loudness.
 void HyaloProcessor::randomiseSection (const juce::StringArray& ids, const char* switchId)
 {
-    static const juce::StringArray never { "master", "mwidth", "mdepth", "voices", "mpe", "latch", "oversample", "exttune", "level", "trim", "searchdist", "keeproom", "keepstops", "keeptuning", "figures", "sing", "idle", "janmode" };
+    static const juce::StringArray never { "master", "mwidth", "mdepth", "voices", "mpe", "latch", "oversample", "exttune", "seedlock", "tpm", "pendsync", "orrsync", "grainsync", "level", "trim", "searchdist", "keeproom", "keepstops", "keeptuning", "figures", "sing", "idle", "janmode" };
     static const juce::StringArray levels { "glasslvl", "jacklvl", "comblvl", "pipelvl", "sand", "pendamt", "orramt", "actlvl", "dronelvl" };
     juce::StringArray use;
     for (const auto& id : ids) if (! never.contains (id) && ! id.endsWith ("on")) use.add (id);
@@ -1396,6 +1438,8 @@ void HyaloProcessor::setArkText (const juce::String& t)
 {
     apvts.state.setProperty ("arktext", t, nullptr);
     auto syl = mech::scan (t, param ("strict") > 0.5f);
+    juce::Random tableRng ((juce::int64) t.hashCode64());   // the same text, the same setting
+    mech::setFromTables (syl, tableRng);
     {
         const juce::SpinLock::ScopedLockType lock (arkLock);
         arkSyl = std::move (syl);
@@ -1412,19 +1456,32 @@ void HyaloProcessor::loadMechanismState()
     setArkText (getArkText());
 }
 
+// one die, its faces weighted by Dice weight: above 0 the middle faces (sums near 7, the home states),
+// below 0 the outer faces (the rare sums and far states)
+int HyaloProcessor::rollDie()
+{
+    const float b = param ("dicebias");
+    float w[6], total = 0.0f;
+    for (int k = 0; k < 6; ++k) { w[k] = std::exp (2.0f * b * (1.0f - std::abs ((float) k - 2.5f) / 2.5f)); total += w[k]; }
+    float x = rng.nextFloat() * total;
+    for (int k = 0; k < 6; ++k) { if (x < w[k]) return k + 1; x -= w[k]; }
+    return 6;
+}
+
 void HyaloProcessor::stepBarrels (long step)
 {
-    const bool dice = param ("seqmode") > 0.5f;
+    const bool dice = juce::roundToInt (param ("seqmode")) == 1;
     const bool cadence = (step % 8) == 7;   // fixed cadence slot, as in the dice games
     if (dice)
     {
-        const int sum = 2 + rng.nextInt (6) + rng.nextInt (6);
+        const int sum = rollDie() + rollDie();
         uiDice.store (sum);
         curState = cadence ? 15 : mech::diceState (sum);
     }
     else
     {
         const int b = (int) (step % 2);   // the two barrels alternate, as on Winkel's Componium
+        shiftHit = 1.0f;                   // the mechanism changing over, heard if Shift is up
         if (cadence) varIdx[b] = 7;
         else if (rng.nextFloat() < param ("chance")) varIdx[b] = rng.nextInt (7);   // the roulette shifts the idle barrel
         else varIdx[b] = (varIdx[b] + 1) % 7;
@@ -1447,7 +1504,13 @@ void HyaloProcessor::advanceMechanisms (int n)
     if (param ("barrels") > 0.5f)
     {
         const int every = juce::jmax (1, juce::roundToInt (param ("every")));
-        const long step = bar >= 0 ? bar / every : 0;
+        long step = bar >= 0 ? bar / every : 0;
+        // Speed: turns of the barrel a minute, eight steps a turn, instead of following the bars
+        if (const float tpm = param ("tpm"); tpm > 0.05f)
+        {
+            barrelClock += (double) n / sr;
+            step = (long) std::floor (barrelClock * tpm / 60.0 * 8.0);
+        }
         if (step != lastStep) { lastStep = step; stepBarrels (step); }
 
         const float depth = param ("bdepth");
@@ -1469,7 +1532,11 @@ void HyaloProcessor::advanceMechanisms (int n)
     {
         const float swing = param ("pendswing");
         if (std::abs (swing - lastSwing) > 0.02f) { pend[0] = swing * 2.6; pend[1] = swing * 3.0; pend[2] = pend[3] = 0.0; lastSwing = swing; }
-        const double l2 = param ("pendlen"), g = 9.81, dtTotal = (double) n / sr * param ("pendrate") * 2.0;
+        // Sync: the pendulum's time runs at one unit per note value of the host's tempo instead of its own rate
+        static const double pendBars[7] = { 0, 0.25, 0.5, 1, 2, 4, 8 };
+        const int ps = juce::jlimit (0, 6, juce::roundToInt (param ("pendsync")));
+        const double rate = ps == 0 ? param ("pendrate") : 4.0 / (pendBars[ps] * barLen * 60.0 / hostBpm);
+        const double l2 = param ("pendlen"), g = 9.81, dtTotal = (double) n / sr * rate * 2.0;
         auto deriv = [l2, g] (const double* y, double* d)
         {
             const double t1 = y[0], t2 = y[1], w1 = y[2], w2 = y[3], del = t1 - t2;
@@ -1505,16 +1572,29 @@ void HyaloProcessor::advanceMechanisms (int n)
     if (eff ("orramt") > 0.001f)
     {
         static const double periods[4] = { 0.2408, 0.6152, 1.0, 1.8809 };
-        const double dYear = (double) n / sr / juce::jmax (0.5f, param ("orryear"));
+        static const double orrBars[7] = { 0, 1, 2, 4, 8, 16, 32 };
+        const int os_ = juce::jlimit (0, 6, juce::roundToInt (param ("orrsync")));
+        const double yearSecs = os_ == 0 ? (double) juce::jmax (0.5f, param ("orryear")) : orrBars[os_] * barLen * 60.0 / hostBpm;
+        const double dYear = (double) n / sr / yearSecs;
         for (int i = 0; i < 4; ++i) { orbit[i] = std::fmod (orbit[i] + dYear / periods[i], 1.0); uiOrbit[i].store ((float) orbit[i]); }
         const float a = eff ("orramt"), tp = juce::MathConstants<float>::twoPi;
-        modTarget[mech::rChladni]    += a * 0.4f * (0.5f + 0.5f * std::sin (tp * (float) orbit[0]));
-        modTarget[mVowel]            += a * 0.8f * std::sin (tp * (float) orbit[1]);
-        modTarget[mech::rResonance]  += a * 0.12f * std::sin (tp * (float) orbit[2]);
-        modTarget[mSwell]            += a * 1.5f * std::sin (tp * (float) orbit[3]);
+        const float s0 = std::sin (tp * (float) orbit[0]), s1 = std::sin (tp * (float) orbit[1]), s2 = std::sin (tp * (float) orbit[2]), s3 = std::sin (tp * (float) orbit[3]);
+        switch (juce::jlimit (0, 2, juce::roundToInt (param ("orrmoves"))))
+        {
+            case 1:   // Touch: the finger
+                modTarget[mech::rPressure] += a * 0.2f * s0; modTarget[mech::rMoisture] += a * 0.25f * s1;
+                modTarget[mech::rSpeed] += a * 0.3f * s2;    modTarget[mech::rBray] += a * 0.25f * (0.5f + 0.5f * s3); break;
+            case 2:   // Body: the sounding body
+                modTarget[mech::rMorph] += a * 0.8f * s0;    modTarget[mech::rGrit] += a * 0.25f * (0.5f + 0.5f * s1);
+                modTarget[mech::rChladni] += a * 0.3f * (0.5f + 0.5f * s2); modTarget[mVowel] += a * 0.8f * s3; break;
+            default:  // Sound: plate, vowel, resonance, overtone
+                modTarget[mech::rChladni] += a * 0.4f * (0.5f + 0.5f * s0); modTarget[mVowel] += a * 0.8f * s1;
+                modTarget[mech::rResonance] += a * 0.12f * s2; modTarget[mSwell] += a * 1.5f * s3; break;
+        }
     }
 
     playFigures();
+    playWurfel();
     singArk();
     janissary();
 
@@ -1546,12 +1626,14 @@ void HyaloProcessor::advanceMechanisms (int n)
         {
             static const double units[3] = { 1.0, 0.5, 0.25 };
             const double u = units[juce::jlimit (0, 2, juce::roundToInt (param ("syllable")))];
+            const bool tables = param ("arktable") > 0.5f;
+            auto durOf = [u, tables] (const mech::Syllable& sy) { return tables && sy.minims > 0.0f ? (double) sy.minims * u : (sy.longQ ? 2.0 * u : u); };
             double total = 0.0;
-            for (auto& sy : arkSylAudio) total += sy.longQ ? 2.0 * u : u;
+            for (auto& sy : arkSylAudio) total += durOf (sy);
             double t = std::fmod (juce::jmax (0.0, ppq), total), acc = 0.0;
             for (size_t i = 0; i < arkSylAudio.size(); ++i)
             {
-                const double d = arkSylAudio[i].longQ ? 2.0 * u : u;
+                const double d = durOf (arkSylAudio[i]);
                 if (t < acc + d)
                 {
                     const float ph = (float) ((t - acc) / d), depth = param ("arkdepth");
@@ -1615,8 +1697,74 @@ void HyaloProcessor::playFigures()
     else if (c >= 'a' && c <= 'd') { idx = c - 'a'; oct = 12; }
     else if (c >= 'A' && c <= 'D') { idx = c - 'A'; oct = -12; }
     const int note = juce::jlimit (0, 127, keys[idx % keys.size()] + oct + 12 * (idx / keys.size()));
-    noteOn (note, heldVel * ((step % 4) == 0 ? 1.0f : 0.8f));
+    noteSource = 1; noteOn (note, heldVel * ((step % 4) == 0 ? 1.0f : 0.8f)); noteSource = 0;
     figNote = note;
+    captureNote (note, 1);
+}
+
+// Musikalisches Wuerfelspiel (Simrock, Bonn): sixteen bars of 3/8, each chosen from the table by two dice,
+// the 176 measures played on the instrument, transposed to the lowest key held (C is the home of the table).
+void HyaloProcessor::playWurfel()
+{
+    const bool on = param ("barrels") > 0.5f && juce::roundToInt (param ("seqmode")) == 2 && param ("figures") > 0.5f && ! heldKeys.isEmpty();
+    const long six = (long) std::floor (ppq * 4.0);   // sixteenths: a 3/8 bar is six of them
+    auto stopAll = [this] { for (auto& a : wurfelOn) noteOff (a.first); wurfelOn.clear(); };
+    if (! on) { stopAll(); lastSix = six; return; }
+    if (six == lastSix) return;
+    lastSix = six;
+    for (size_t k = 0; k < wurfelOn.size();)
+        if (wurfelOn[k].second <= six) { noteOff (wurfelOn[k].first); wurfelOn.erase (wurfelOn.begin() + (long) k); } else ++k;
+    const long barAll = six / 6, pos = six % 6;
+    const int bar = (int) (barAll % 16);
+    if (pos == 0 && (bar == 0 || wurfelBars[0] == 0))
+        for (int b = 0; b < 16; ++b) { const int sum = rollDie() + rollDie(); wurfelSums[b] = sum; wurfelBars[b] = wurfel::table[sum - 2][b]; }
+    const int measure = wurfelBars[bar];
+    uiDice.store (wurfelSums[bar]);
+    uiMeasure.store (measure);
+    int lo = 127; for (int k : heldKeys) lo = juce::jmin (lo, k);
+    int t = (lo % 12 + 12) % 12; if (t > 6) t -= 12;   // nearest transposition of C
+    for (int e = wurfel::measureStart[measure - 1]; e < wurfel::measureStart[measure]; ++e)
+    {
+        const auto& ev = wurfel::events[e];
+        if (ev.start != pos) continue;
+        const int note = juce::jlimit (0, 127, (int) ev.note + t);
+        noteSource = 3; noteOn (note, heldVel * (pos == 0 ? 0.95f : 0.8f)); noteSource = 0;
+        wurfelOn.push_back ({ note, six + juce::jmax (1, (int) ev.len) });
+        captureNote (note, 3);
+    }
+}
+
+// The notes the mechanisms play, kept for dragging into the host as MIDI: the last 64 bars or so
+void HyaloProcessor::captureNote (int note, int source)
+{
+    const juce::SpinLock::ScopedTryLockType lock (captureLock);
+    if (! lock.isLocked()) return;
+    captured.push_back ({ ppq, note, source });
+    if (captured.size() > 4000) captured.erase (captured.begin(), captured.begin() + 1000);
+}
+
+juce::File HyaloProcessor::writeCapturedMidi (double bars)
+{
+    std::vector<Captured> copy;
+    { const juce::SpinLock::ScopedLockType lock (captureLock); copy = captured; }
+    const double barLen = (double) tsNum * 4.0 / (double) tsDen, from = ppq - bars * barLen;
+    juce::MidiMessageSequence seq;
+    const int tpq = 960;
+    for (auto& c : copy)
+    {
+        if (c.ppq < from) continue;
+        const double t = (c.ppq - from) * tpq;
+        seq.addEvent (juce::MidiMessage::noteOn (1, c.note, (juce::uint8) 96), t);
+        seq.addEvent (juce::MidiMessage::noteOff (1, c.note), t + tpq * 0.45);
+    }
+    seq.updateMatchedPairs();
+    juce::MidiFile mf;
+    mf.setTicksPerQuarterNote (tpq);
+    mf.addTrack (seq);
+    auto f = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("Hyalophone mechanisms.mid");
+    f.deleteFile();
+    if (auto out = f.createOutputStream()) mf.writeTo (*out);
+    return f;
 }
 
 // The Ark sings: each syllable of the text becomes a note. Pitches walk number columns in the manner of
@@ -1639,10 +1787,29 @@ void HyaloProcessor::singArk()
     const int line = (syl / 8) % 6, deg = columns[line][syl % 8] - 1;
     const int tonic = 60 + juce::roundToInt (param ("homekey"));
     if (sungNote >= 0) noteOff (sungNote);
-    bool longQ = false;
-    if (juce::isPositiveAndBelow (syl, (int) arkSylAudio.size())) longQ = arkSylAudio[(size_t) syl].longQ;
-    sungNote = tonic + major[deg];
-    noteOn (sungNote, longQ ? 0.85f : 0.65f);
+    for (int& q : sungParts) if (q >= 0) { noteOff (q); q = -1; }
+    bool longQ = false, stressed = false;
+    const mech::Syllable* sy = nullptr;
+    if (juce::isPositiveAndBelow (syl, (int) arkSylAudio.size())) { sy = &arkSylAudio[(size_t) syl]; longQ = sy->longQ; stressed = sy->stressed; }
+    const float vel = (longQ ? 0.85f : 0.65f) * (stressed ? 1.0f : 0.88f);
+    noteSource = 2;
+    if (param ("arktable") > 0.5f && sy != nullptr && sy->minims > 0.0f)
+    {
+        // Kircher's tables: cantus, altus, tenor, bassus; Voice "Four parts" sings them all
+        auto degreeNote = [&] (int d, int base) { const int dd = juce::jlimit (1, 15, d) - 1; return base + 12 * (dd / 7) + major[dd % 7]; };
+        static const int bases[4] = { 12, 0, -5, -12 };
+        sungNote = degreeNote (sy->degree[0], tonic + bases[0] - 12);
+        noteOn (sungNote, vel);
+        if (juce::roundToInt (param ("sing")) == 2)
+            for (int v = 1; v < 4; ++v) { sungParts[v - 1] = degreeNote (sy->degree[v], tonic + bases[v] - 12 + (v == 2 ? 5 : 0)); noteOn (sungParts[v - 1], vel * 0.8f); }
+    }
+    else
+    {
+        sungNote = tonic + major[deg];
+        noteOn (sungNote, vel);
+    }
+    noteSource = 0;
+    captureNote (sungNote, 2);
 }
 
 // Janissary stop (fortepianos and Maelzel's Panharmonicon, c. 1800): bass drum, cymbal and triangle.

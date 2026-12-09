@@ -1,4 +1,5 @@
 #include "Mechanisms.h"
+#include "Kircher.h"
 
 namespace mech
 {
@@ -97,11 +98,56 @@ namespace mech
             int end = j;
             if (weight >= 2 && end < n && s[end] != ' ' && ! muteLiquid) ++end;   // first consonant of a cluster closes the syllable
 
-            out.push_back ({ s.substring (start, end).trim(), lng, vowelValue (nucleus) });
+            Syllable sy;
+            sy.text = s.substring (start, end).trim(); sy.longQ = lng; sy.vowel = vowelValue (nucleus);
+            sy.wordStart = start == 0 || s[start - 1] == ' ';
+            out.push_back (sy);
             prevEnd = end;
             i = j;
         }
+        // Latin accent (the law of the penult)
+        for (size_t a = 0; a < out.size();)
+        {
+            size_t b = a + 1;
+            while (b < out.size() && ! out[b].wordStart) ++b;
+            const size_t len = b - a;
+            if (len == 1) out[a].stressed = true;
+            else if (len == 2) out[a].stressed = true;
+            else out[out[b - 2].longQ ? b - 2 : b - 3].stressed = true;
+            a = b;
+        }
         return out;
+    }
+
+    void setFromTables (std::vector<Syllable>& syl, juce::Random& r)
+    {
+        // a word of one syllable joins the next: Kircher's pinakes I and II begin at two syllables
+        size_t a = 0;
+        while (a < syl.size())
+        {
+            size_t b = a + 1;
+            while (b < syl.size() && (! syl[b].wordStart || b - a < 2)) ++b;
+
+            size_t pos = a;
+            while (pos < b)
+            {
+                size_t n = juce::jmin<size_t> (6, b - pos);
+                if (b - pos - n == 1) n -= 1;                     // never leave a single syllable
+                n = juce::jmax<size_t> (2, n);
+                if (pos + n > b) n = b - pos;
+                if (n < 2) { syl[pos].minims = 1.0f; for (int v = 0; v < 4; ++v) syl[pos].degree[v] = v == 3 ? 1 : (v == 0 ? 5 : 3); ++pos; continue; }
+                const int pinax = syl[pos + n - 2].longQ ? 0 : 1;   // long or short penultimate
+                const auto& col = kircher::pinakes[pinax][n - 2];
+                const int vp = r.nextInt (col.numV), rp = r.nextInt (col.numR);
+                for (size_t k = 0; k < n; ++k)
+                {
+                    for (int v = 0; v < 4; ++v) syl[pos + k].degree[v] = col.v[(vp * 4 + v) * col.syllables + (int) k];
+                    syl[pos + k].minims = std::abs (col.r[rp * col.syllables + (int) k]);
+                }
+                pos += n;
+            }
+            a = b;
+        }
     }
 
     //==========================================================================

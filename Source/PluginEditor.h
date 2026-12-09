@@ -205,6 +205,8 @@ public:
     std::function<void (juce::Point<float>, int phase)> onGlyph;
     std::function<void()> onAction;      // the text button in the title bar
     std::function<void()> onRandom, onUndo, onMenu;
+    std::function<juce::File()> onDragFile;   // the title button drags this file out of the plugin
+    bool dragArmed = false;
     juce::StringArray extraIds;
     juce::String caption;   // maker and date, under the title
     bool canUndo = false;

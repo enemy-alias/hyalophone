@@ -122,13 +122,16 @@ namespace hy
     float centsFor (int note, int temperament, int homeKey)
     {
         // cents from equal temperament with A fixed; tables indexed from the home key
-        static const float t[4][12] = {
+        static const float t[7][12] = {
             { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
             { 10.26f, 0.49f, 3.42f, 4.40f, -3.42f, 8.31f, 0.49f, 6.84f, 2.44f, 0.0f, 6.35f, -1.47f },
             { 11.73f, 1.96f, 3.91f, 5.87f, 1.96f, 9.78f, 0.0f, 7.82f, 3.91f, 0.0f, 7.82f, 3.91f },
-            { 10.26f, -13.69f, 3.42f, -20.53f, -3.42f, -27.37f, -10.26f, 6.84f, -17.11f, 0.0f, -23.95f, -6.84f } };
+            { 10.26f, -13.69f, 3.42f, -20.53f, -3.42f, -27.37f, -10.26f, 6.84f, -17.11f, 0.0f, -23.95f, -6.84f },
+            { 5.87f, 0.0f, 1.96f, 3.91f, -1.96f, 7.82f, -1.96f, 3.91f, 1.96f, 0.0f, 5.87f, -3.91f },
+            { 5.87f, -3.91f, 1.96f, 0.0f, -1.96f, 3.91f, -5.87f, 3.91f, -1.96f, 0.0f, 1.96f, -3.91f },
+            { -5.87f, 7.82f, -1.96f, -11.73f, 1.96f, -7.82f, 5.87f, -3.91f, 9.78f, 0.0f, -9.78f, 3.91f } };
         const int pc = (((note - homeKey) % 12) + 12) % 12;
-        return t[jlimit (0, 3, temperament)][pc];
+        return t[jlimit (0, 6, temperament)][pc];
     }
 
     static void label (Graphics& g, const String& s, Rectangle<float> r, Justification j, Colour c, Font f)
@@ -323,6 +326,17 @@ namespace hy
         if (id == "dronewidth" && v ("dronefifth") < 0.5f) return "Fifth off";
         if (id == "chance" && v ("seqmode") > 0.5f) return "Barrels mode only";
         if (id == "latch" && v ("figures") < 0.5f) return "Figures off";
+        if (id == "dicebias" && v ("seqmode") < 0.5f) return "Dice and Walzer only";
+        if (id == "shift" && (v ("seqmode") > 0.5f || off ("barrels"))) return "Barrels mode only";
+        if (id == "tpm" && v ("seqmode") > 1.5f) return "Walzer keeps the bar";
+        if ((id == "pendsync") && off ("pendamt")) return "Depth at 0";
+        if (id == "pendrate" && v ("pendsync") > 0.5f) return "Set by sync";
+        if ((id == "orrsync" || id == "orrmoves") && off ("orramt")) return "Depth at 0";
+        if (id == "orryear" && v ("orrsync") > 0.5f) return "Set by sync";
+        if (id == "grainsync" && off ("sand")) return "Level at 0";
+        if (id == "grainms" && v ("grainsync") > 0.5f) return "Set by sync";
+        if (id == "dronefollow" && off ("dronelvl")) return "Level at 0";
+        if (id == "dronenote" && v ("dronefollow") > 0.5f) return "Set by the keys";
         if ((id == "reedstop") && off ("trumpet")) return "Reed at 0";
         if ((id == "pipespeech" || id == "bellows") && off ("pipelvl") && off ("trumpet")) return "Pipes at 0";
         if (id == "lute" && off ("jacklvl")) return "Level at 0";
@@ -367,6 +381,15 @@ namespace hy
             else if (paramId == "idle") v = x < 0.5f ? "Sounding" : "Silent";
             else if (paramId == "voices") { static const char* vn[5] = { "4", "6", "8", "12", "16" }; v = vn[jlimit (0, 4, roundToInt (x))]; }
             else if (paramId == "mpe" || paramId == "latch" || paramId == "lute") v = x > 0.5f ? "On" : "Off";
+            else if (paramId == "pendsync") { static const char* o[7] = { "Free", "1/4", "1/2", "1 bar", "2 bars", "4 bars", "8 bars" }; v = o[jlimit (0, 6, roundToInt (x))]; }
+            else if (paramId == "orrsync") { static const char* o[7] = { "Free", "1 bar", "2 bars", "4 bars", "8 bars", "16 bars", "32 bars" }; v = o[jlimit (0, 6, roundToInt (x))]; }
+            else if (paramId == "grainsync") { static const char* o[6] = { "Free", "1/32", "1/16", "1/8", "1/4", "1/2" }; v = o[jlimit (0, 5, roundToInt (x))]; }
+            else if (paramId == "orrmoves") { static const char* o[3] = { "Sound", "Touch", "Body" }; v = o[jlimit (0, 2, roundToInt (x))]; }
+            else if (paramId == "dronefollow") v = x > 0.5f ? "Lowest key" : "Off";
+            else if (paramId == "arktable") v = x > 0.5f ? "Kircher" : "Plain";
+            else if (paramId == "sing") { static const char* o[3] = { "Off", "Cantus", "Four parts" }; v = o[jlimit (0, 2, roundToInt (x))]; }
+            else if (paramId == "tpm") v = x < 0.05f ? String ("By the bar") : String (x, 1) + " turns/min";
+            else if (paramId == "dicebias") v = std::abs (x) < 0.01f ? String ("Even") : (x > 0 ? "Middle " : "Outer ") + String (std::abs (x), 2);
             else if (paramId == "reedstop") { static const char* rs[3] = { "Trumpet", "Clarinet", "Oboe" }; v = rs[jlimit (0, 2, roundToInt (x))]; }
             else if (paramId == "keeproom" || paramId == "keepstops" || paramId == "keeptuning") v = x > 0.5f ? "Fixed" : "Thrown";
             else if (paramId == "florid") v = x < 0.5f ? "Simple" : "Florid";
@@ -374,7 +397,7 @@ namespace hy
             else if (paramId == "acttype") { static const char* at[5] = { "Ruckers", "Silbermann", "Swiss comb", "Franklin", "Componium" }; v = at[jlimit (0, 4, roundToInt (x))]; }
             else if (paramId == "choirs") v = x < 0.5f ? "1 " + String (CharPointer_UTF8 ("\xc3\x97")) + " 8 ft" : x < 1.5f ? "2 " + String (CharPointer_UTF8 ("\xc3\x97")) + " 8 ft"
                                                 : x < 2.5f ? String ("8 ft and 4 ft") : "2 " + String (CharPointer_UTF8 ("\xc3\x97")) + " 8 ft, 4 ft";
-            else if (paramId == "figures" || paramId == "sing" || paramId == "freeze" ) v = x > 0.5f ? "On" : "Off";
+            else if (paramId == "figures" || paramId == "freeze" ) v = x > 0.5f ? "On" : "Off";
             else if (paramId == "trim") v = String (x, 1) + " dB";
             else if (paramId == "grainms") v = String (roundToInt (x)) + " ms";
             else if (paramId == "density") v = String (x, 1) + " /s";
@@ -582,13 +605,14 @@ void GlassView::paint (Graphics& g)
         if (pl > 0.01f) rosette (5, rIn, rOut, [&] (float t, int L) { return 0.05f * pl * std::sin (3.0f * t + (float) L * 1.2f); }, col::accent.withAlpha (0.3f), 0.7f);
     }
 
-    struct V { int note; float level; };
+    struct V { int note; float level; int source; };
     std::vector<V> vs;
     for (size_t i = 0; i < HyaloProcessor::numVoices; ++i)
     {
         const int n = proc.uiNote[i].load();
-        if (n >= 0) vs.push_back ({ n, proc.uiLevel[i].load() });
+        if (n >= 0) vs.push_back ({ n, proc.uiLevel[i].load(), proc.uiSource[i].load() });
     }
+    if (vs.size() > 8) vs.resize (8);   // the table holds eight
     std::sort (vs.begin(), vs.end(), [] (const V& a, const V& b) { return a.note < b.note; });
 
     // Each sounding note is drawn as its body: a glass rim bending in its mode (more nodes with the
@@ -646,6 +670,9 @@ void GlassView::paint (Graphics& g)
     label (g, "Hz", { tx + 60, 16, 60, 14 }, Justification::centredRight, col::wMid, head);
     label (g, "Cents", { tx + 130, 16, 60, 14 }, Justification::centredRight, col::wMid, head);
     label (g, "Level", { tx + 200, 16, 60, 14 }, Justification::centredRight, col::wMid, head);
+    label (g, "Played by", { tx + 270, 16, 90, 14 }, Justification::centredRight, col::wMid, head);
+    static const char* by[4] = { "Keys", "Barrels", "Ark", "Walzer" };
+    const bool scala = proc.scalaName().isNotEmpty();
     g.setColour (col::wFaint); g.drawHorizontalLine (36, tx, tx + 360.0f);
     static const char* names[12] = { "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" };
     if (vs.empty())
@@ -653,14 +680,17 @@ void GlassView::paint (Graphics& g)
     for (size_t i = 0; i < vs.size(); ++i)
     {
         const auto& v = vs[i];
-        const float y = 40.0f + 18.0f * (float) i, cents = centsFor (v.note, temper, home);
-        const double hz = 440.0 * std::pow (2.0, (v.note - 69) / 12.0 + cents / 1200.0);
+        const float y = 40.0f + 18.0f * (float) i;
+        const double et = 440.0 * std::pow (2.0, (v.note - 69) / 12.0);
+        const float cents = scala ? (float) (1200.0 * std::log2 (proc.keyHz (v.note) / et)) : centsFor (v.note, temper, home);
+        const double hz = scala ? proc.keyHz (v.note) : et * std::pow (2.0, cents / 1200.0);
         g.setColour (rimColour (v.note)); g.fillPath (circle ({ tx + 4, y + 7 }, 4.0f));
         label (g, String (names[v.note % 12]) + String (v.note / 12 - 1), { tx + 14, y, 50, 14 }, Justification::centredLeft, col::wText, mono (11.0f));
         label (g, String (hz, 2), { tx + 60, y, 60, 14 }, Justification::centredRight, col::wText, mono (11.0f));
         label (g, (cents >= 0 ? "+" : "") + String (cents, 1), { tx + 130, y, 60, 14 }, Justification::centredRight, col::wText, mono (11.0f));
         g.setColour (col::wFaint); g.fillRect (tx + 210.0f, y + 5.5f, 50.0f, 3.0f);
         g.setColour (col::wMid);   g.fillRect (tx + 210.0f, y + 5.5f, 50.0f * jlimit (0.0f, 1.0f, v.level * 6.0f), 3.0f);
+        label (g, by[jlimit (0, 3, v.source)], { tx + 270, y, 90, 14 }, Justification::centredRight, col::wText, sans (11.0f));
     }
 
     // partials, log frequency 100 Hz to 8 kHz
@@ -1020,17 +1050,27 @@ void Module::mouseDown (const MouseEvent& e)
         repaint();
         return;
     }
+    if (onDragFile && actionArea.contains (e.position)) { dragArmed = true; return; }
     if (onAction && actionArea.contains (e.position)) { onAction(); repaint(); return; }
     if (onGlyph && glyphArea.contains (e.position)) { glyphDrag = true; onGlyph ((e.position - glyphArea.getTopLeft()) / glyphK(), 0); repaint(); }
 }
 
 void Module::mouseDrag (const MouseEvent& e)
 {
+    // the last sixteen bars the mechanisms played, dragged out as a MIDI file into the host's tracks
+    if (dragArmed && e.getDistanceFromDragStart() > 4)
+    {
+        dragArmed = false;
+        const auto f = onDragFile();
+        if (f.existsAsFile()) DragAndDropContainer::performExternalDragDropOfFiles ({ f.getFullPathName() }, false, this);
+        return;
+    }
     if (glyphDrag && onGlyph) { onGlyph ((e.position - glyphArea.getTopLeft()) / glyphK(), 1); repaint(); }
 }
 
 void Module::mouseUp (const MouseEvent& e)
 {
+    dragArmed = false;
     if (glyphDrag && onGlyph) onGlyph ((e.position - glyphArea.getTopLeft()) / glyphK(), 2);
     glyphDrag = false;
 }
@@ -1399,6 +1439,7 @@ void HeaderBar::mouseDown (const MouseEvent& e)
         m.addSubMenu ("Voices", voicesMenu);
         m.addItem (201, "MPE", true, proc.param ("mpe") > 0.5f);
         m.addItem (301, "Oversampling 2" + String (CharPointer_UTF8 ("\xc3\x97")), true, proc.param ("oversample") > 0.5f);
+        m.addItem (401, "Repeatable throws", true, proc.param ("seedlock") > 0.5f);
         m.showMenuAsync (PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (Rectangle<int> (16, 10, 120, 28))),
             [sp = SafePointer<HeaderBar> (this)] (int r)
             {
@@ -1407,6 +1448,7 @@ void HeaderBar::mouseDown (const MouseEvent& e)
                 if (r >= 101 && r <= 105) { if (auto* p = sp->proc.apvts.getParameter ("voices")) { p->beginChangeGesture(); p->setValueNotifyingHost (p->convertTo0to1 ((float) (r - 101))); p->endChangeGesture(); } return; }
                 if (r == 201) { toggle ("mpe"); return; }
                 if (r == 301) { toggle ("oversample"); return; }
+                if (r == 401) { toggle ("seedlock"); return; }
                 applyScheme (r - 1);
                 if (HyaloProcessor::userPresetDir().createDirectory())
                     HyaloProcessor::userPresetDir().getChildFile ("Scheme.txt").replaceWithText (String (r - 1));
@@ -1552,10 +1594,10 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
     fill (pipes, { { "pipelvl", "Pipes" }, { "pipereg", "Register" }, { "pipeflue", "Flue" }, { "chiff", "Chiff" }, { "pedal", "Pedal 16ft" }, { "pipespeech", "Speech" }, { "trumpet", "Reed" }, { "reedstop", "Reed stop" }, { "janissary", "Janissary" }, { "janinst", "Instrument" }, { "janmode", "Struck by" } });
     fill (noise, { { "acttype", "Action" }, { "actlvl", "Level" }, { "actvar", "Variation" }, { "bglvl", "Background" }, { "pedalnoise", "Pedal" } });
     fill (room,  { { "mwidth", "Width" }, { "mdepth", "Depth" }, { "space", "Space" }, { "revmix", "Mix" }, { "revdecay", "Decay" }, { "echotype", "Echo" }, { "echo", "Echo level" }, { "echodiv", "Echo sync" }, { "echotime", "Echo time" }, { "echowarp", "Echo warp" } });
-    fill (sand,  { { "sand", "Level" }, { "grainms", "Grain size" }, { "density", "Density" }, { "scatter", "Scatter" }, { "gpitch", "Pitch" }, { "freeze", "Freeze" } });
-    fill (pendulum, { { "pendamt", "Depth" }, { "pendrate", "Rate" }, { "pendlen", "Lower arm" }, { "pendswing", "Swing" } });
-    fill (orrery, { { "orramt", "Depth" }, { "orryear", "Year" } });
-    fill (drone, { { "dronelvl", "Level" }, { "dronenote", "Note" }, { "droneoct", "Octave" }, { "dronefifth", "Fifth" }, { "dronewidth", "Width" }, { "dronedepth", "Depth" }, { "roomtone", "Room tone" }, { "idle", "At rest" } });
+    fill (sand,  { { "sand", "Level" }, { "grainms", "Grain size" }, { "density", "Density" }, { "scatter", "Scatter" }, { "gpitch", "Pitch" }, { "freeze", "Freeze" }, { "grainsync", "Grain sync" } });
+    fill (pendulum, { { "pendamt", "Depth" }, { "pendrate", "Rate" }, { "pendsync", "Sync" }, { "pendlen", "Lower arm" }, { "pendswing", "Swing" } });
+    fill (orrery, { { "orramt", "Depth" }, { "orryear", "Year" }, { "orrsync", "Year sync" }, { "orrmoves", "Moves" } });
+    fill (drone, { { "dronelvl", "Level" }, { "dronenote", "Note" }, { "dronefollow", "Follows" }, { "droneoct", "Octave" }, { "dronefifth", "Fifth" }, { "dronewidth", "Width" }, { "dronedepth", "Depth" }, { "roomtone", "Room tone" }, { "idle", "At rest" } });
     fill (search, { { "searchdist", "Reach" }, { "keeproom", "Room" }, { "keepstops", "Stops" }, { "keeptuning", "Temperament" } });
 
     // the dice and the undo arrow on each section
@@ -1646,13 +1688,14 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
     room.actualSize = true;
     barrels.rowH = 27; ark.rowH = 28;
 
-    barrels.segmented = std::make_unique<Segmented> (StringArray { "Barrels", "Dice" }, roundToInt (p.param ("seqmode")));
+    barrels.segmented = std::make_unique<Segmented> (StringArray { "Barrels", "Dice", "Walzer" }, roundToInt (p.param ("seqmode")));
     barrels.segmented->onChange = [this] (int i) { beginP (proc.apvts, "seqmode"); setP (proc.apvts, "seqmode", (float) i); endP (proc.apvts, "seqmode"); };
     barrels.addAndMakeVisible (*barrels.segmented);
-    for (auto [id, l] : { std::pair<const char*, const char*> { "chance", "Chance" }, { "every", "Interval" }, { "gradus", "Gradus" }, { "bdepth", "Depth" }, { "figures", "Figures" }, { "latch", "Latch" } })
+    for (auto [id, l] : { std::pair<const char*, const char*> { "chance", "Chance" }, { "every", "Interval" }, { "gradus", "Gradus" }, { "bdepth", "Depth" }, { "figures", "Figures" }, { "latch", "Latch" },
+                          { "dicebias", "Dice weight" }, { "tpm", "Speed" }, { "shift", "Shift" } })
         barrels.addRow (std::make_unique<Row> (apvts, id, l));
-    barrels.actionText = {};
-    barrels.onAction = [this] { proc.repinInterior(); };
+    barrels.actionText = "MIDI";
+    barrels.onDragFile = [this] { return proc.writeCapturedMidi (16.0); };
 
     ark.field = std::make_unique<ArkField>();
     ark.field->setText (p.getArkText(), false);
@@ -1670,7 +1713,7 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
     ark.field->onTextChange = [this] { proc.setArkText (ark.field->getText()); ark.repaint(); };
     ark.field->onCommit = [this] { proc.setArkText (ark.field->getText()); };
     ark.addAndMakeVisible (*ark.field);
-    for (auto [id, l] : { std::pair<const char*, const char*> { "strict", "Scansion" }, { "florid", "Style" }, { "syllable", "Note value" }, { "arkdepth", "Depth" }, { "sing", "Voice" } })
+    for (auto [id, l] : { std::pair<const char*, const char*> { "strict", "Scansion" }, { "florid", "Style" }, { "syllable", "Note value" }, { "arkdepth", "Depth" }, { "sing", "Voice" }, { "arktable", "Tables" } })
         ark.addRow (std::make_unique<Row> (apvts, id, l));
 
     // glyphs (220 x 136 wells)

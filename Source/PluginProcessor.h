@@ -178,12 +178,37 @@ private:
         int channel = 1;
         FAUSTFLOAT* windZone = nullptr;
         float eqDb = 0.0f;
+        int source = 0;
         float mpeBend = 1.0f, mpePressure = -1.0f, mpeSlide = -1.0f;   // per-note MPE; negative: not set
     };
     FAUSTFLOAT* dummyZone = nullptr;
     std::atomic<float>* rawPressure = nullptr;
     std::atomic<float>* rawMoisture = nullptr;
     juce::Array<int> physicalKeys;
+    int followPc = -1;
+    int rollDie();
+    double barrelClock = 0.0;
+    // the Simrock table
+    void playWurfel();
+    long lastSix = -1;
+    int wurfelBars[16] = {}, wurfelSums[16] = {};
+    std::vector<std::pair<int, long>> wurfelOn;
+    int sungParts[3] = { -1, -1, -1 };
+    // the barrels' change-over knock
+    float shiftHit = 0.0f, shiftEnv = 0.0f;
+    double shiftPh[2] = { 0.0, 0.0 };
+    juce::Random shiftNoise { 7 };
+    FAUSTFLOAT* grainZone = nullptr;
+    int noteSource = 0;   // who is playing the next note: 0 keys, 1 barrels, 2 ark, 3 dice table
+    struct Captured { double ppq; int note, source; };
+    std::vector<Captured> captured;
+    juce::SpinLock captureLock;
+    void captureNote (int note, int source);
+public:
+    juce::File writeCapturedMidi (double bars);
+    std::atomic<int> uiMeasure { 0 };
+    std::array<std::atomic<int>, 16> uiSource {};
+private:
     int voiceLimit() const;
     // Bellows: the wind reservoir sags as more pipes speak and is refilled at each treadle stroke
     float windNow = 1.0f;

@@ -27,7 +27,15 @@ namespace mech
         juce::String text;
         bool longQ = false;
         float vowel = 0.0f;   // -1 u, -0.7 o, 0 a, 0.5 e, 1 i
+        bool wordStart = false;
+        bool stressed = false;   // Latin accent: the penult if long, else the antepenult; two syllables, the first
+        // set from Kircher's tables when the Ark uses them: length in minims and the four voices' scale degrees
+        float minims = 0.0f;
+        int degree[4] = { 0, 0, 0, 0 };
     };
+    // Kircher, Syntagma I, Pinax I and II: a setting for each word (by syllables and its penult) from the
+    // tables, the voice and rhythm permutations chosen by the random source
+    void setFromTables (std::vector<Syllable>&, juce::Random&);
 
     std::vector<Syllable> scan (const juce::String& text, bool strictLatin, int maxSyllables = 64);
 

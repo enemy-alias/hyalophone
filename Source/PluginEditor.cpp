@@ -9,10 +9,12 @@ namespace hy
 {
     Colour rimColour (int midiNote)
     {
-        // Franklin (1762): C red, D orange, E yellow, F green, G blue, A indigo, B purple; semitones white
-        static const uint32 c[12] = { 0xffd9583f, 0xffcfd3d8, 0xffe0913a, 0xffcfd3d8, 0xffe3c248, 0xff5fb487,
-                                      0xffcfd3d8, 0xff5d86d6, 0xffcfd3d8, 0xff7e6fd0, 0xffcfd3d8, 0xffb174c4 };
-        return Colour (c[((midiNote % 12) + 12) % 12]);
+        // naturals in the glass's colour, lighter as they rise through the octave; accidentals grey,
+        // as Franklin marked his semitone bowls apart from the naturals
+        static const int deg[12] = { 0, -1, 1, -1, 2, 3, -1, 4, -1, 5, -1, 6 };
+        const int d = deg[((midiNote % 12) + 12) % 12];
+        if (d < 0) return col::label;
+        return col::glass.interpolatedWith (col::accent, 0.1f * (float) d);
     }
 
     static Typeface::Ptr face (int which)
@@ -35,20 +37,20 @@ namespace hy
     namespace gk
     {
         static Colour ink()   { return col::ink; }
-        static Colour text()  { return col::text; }
-        static Colour mid()   { return col::ink.withAlpha (0.5f); }
-        static Colour faint() { return col::ink.withAlpha (0.18f); }
+        static Colour text()  { return col::wText; }
+        static Colour mid()   { return col::wMid; }
+        static Colour faint() { return col::wFaint; }
     }
 
     // a lacquered panel, raised from the case: shadow below, light along the top edge
     void drawRaised (Graphics& g, Rectangle<float> r)
     {
         Path p; p.addRoundedRectangle (r, 3.0f);
-        DropShadow (Colours::black.withAlpha (0.7f), 10, { 0, 4 }).drawForPath (g, p);
+        DropShadow (Colours::black.withAlpha (0.35f), 8, { 0, 3 }).drawForPath (g, p);
         g.setGradientFill (ColourGradient (col::raisedHi, r.getX(), r.getY(), col::raisedLo, r.getX(), r.getBottom(), false));
         g.fillPath (p);
         g.setColour (col::edge); g.strokePath (p, PathStrokeType (1.0f));
-        g.setColour (Colours::white.withAlpha (0.09f));
+        g.setColour (Colours::white.withAlpha (0.45f));
         g.fillRect (Rectangle<float> (r.getX() + 3.0f, r.getY() + 1.0f, r.getWidth() - 6.0f, 1.0f));
     }
 
@@ -72,14 +74,25 @@ namespace hy
 
     void drawWell (Graphics& g, Rectangle<float> r) { glassOver (g, r, Colours::transparentBlack); }
 
+    // a control field set into the panel: shadow along its top edge
+    static void drawInset (Graphics& g, Rectangle<float> r)
+    {
+        Path p; p.addRoundedRectangle (r, 2.0f);
+        g.setColour (col::inset); g.fillPath (p);
+        Graphics::ScopedSaveState ss (g); g.reduceClipRegion (p);
+        g.setGradientFill (ColourGradient (Colours::black.withAlpha (0.22f), r.getX(), r.getY(), Colours::transparentBlack, r.getX(), r.getY() + 5.0f, false));
+        g.fillRect (r.withHeight (5.0f));
+        g.setColour (Colours::black.withAlpha (0.2f)); g.strokePath (p, PathStrokeType (1.0f));
+    }
+
     // a brass face: what is selected, or pressed
     static void drawSelected (Graphics& g, Rectangle<float> b)
     {
+        // pressed in: sunk below the panel, marked underneath in vermilion
         Path p; p.addRoundedRectangle (b, 2.0f);
-        g.setGradientFill (ColourGradient (col::brassHi, b.getX(), b.getY(), col::brassLo, b.getX(), b.getBottom(), false));
-        g.fillPath (p);
-        g.setColour (Colours::white.withAlpha (0.45f)); g.fillRect (Rectangle<float> (b.getX() + 2.0f, b.getY() + 1.0f, b.getWidth() - 4.0f, 1.0f));
-        g.setColour (Colours::black.withAlpha (0.7f)); g.strokePath (p, PathStrokeType (1.0f));
+        g.setColour (col::raisedHi.brighter (0.15f)); g.fillPath (p);
+        g.setColour (Colours::black.withAlpha (0.25f)); g.strokePath (p, PathStrokeType (1.0f));
+        g.setColour (col::mark); g.fillRect (Rectangle<float> (b.getX() + 6.0f, b.getBottom() - 3.0f, b.getWidth() - 12.0f, 2.0f));
     }
 
     float centsFor (int note, int temperament, int homeKey)
@@ -105,34 +118,25 @@ namespace hy
     void RowLook::drawLinearSlider (Graphics& g, int x, int y, int w, int h, float pos, float, float,
                                     Slider::SliderStyle, Slider& s)
     {
-        // a slot cut in the panel, lit in the section's pigment up to a brass slider; divisions below
-        const float cy = (float) y + (float) h * 0.5f - 1.0f;
-        const float x0 = (float) x + 6.0f, x1 = (float) (x + w) - 6.0f;
-        const float px = jlimit (x0, x1, pos);
+        // a fine slot, filled in the section's pigment up to a white index, divided in tenths
+        const float cy = (float) y + (float) h * 0.5f;
+        juce::ignoreUnused (x, w);
+        const float x0 = 3.0f, x1 = (float) s.getWidth() - 3.0f;
+        juce::ignoreUnused (pos);
+        const float px = x0 + (x1 - x0) * (float) jlimit (0.0, 1.0, s.valueToProportionOfLength (s.getValue()));
         const bool hot = s.isMouseOverOrDragging();
-        auto slot = Rectangle<float> (x0, cy - 2.5f, x1 - x0, 5.0f);
-        g.setColour (Colours::white.withAlpha (0.07f)); g.fillRoundedRectangle (slot.translated (0, 1.0f), 2.5f);
-        g.setColour (Colour (0xff050506)); g.fillRoundedRectangle (slot, 2.5f);
-        if (s.isEnabled())
-        {
-            auto lit = slot.reduced (1.0f).withRight (px);
-            g.setColour (accent.withAlpha (hot ? 0.95f : 0.8f)); g.fillRoundedRectangle (lit, 1.5f);
-            g.setColour (Colours::white.withAlpha (0.25f)); g.fillRect (lit.withHeight (1.0f));
-        }
-        g.setColour (col::mid.withAlpha (0.8f));
+        g.setColour (Colours::white.withAlpha (0.06f)); g.fillRect (Rectangle<float> (x0, cy + 2.0f, x1 - x0, 1.0f));
+        g.setColour (col::slot); g.fillRect (Rectangle<float> (x0, cy - 1.5f, x1 - x0, 3.0f));
+        if (s.isEnabled()) { g.setColour (accent.withAlpha (hot ? 1.0f : 0.85f)); g.fillRect (Rectangle<float> (x0, cy - 1.5f, px - x0, 3.0f)); }
+        g.setColour (col::faint);
         for (int i = 0; i <= 10; ++i)
         {
-            const float tx = x0 + (x1 - x0) * (float) i / 10.0f;
-            g.fillRect (Rectangle<float> (tx - 0.5f, cy + 6.0f, 1.0f, (i % 5 == 0) ? 4.0f : 2.0f));
+            const float tx = std::round (x0 + (x1 - x0) * (float) i / 10.0f);
+            g.fillRect (Rectangle<float> (tx, cy + 4.0f, 1.0f, (i % 5 == 0) ? 3.0f : 1.5f));
         }
-        auto cap = Rectangle<float> (px - 5.5f, cy - 9.0f, 11.0f, 18.0f);
-        Path cp; cp.addRoundedRectangle (cap, 2.0f);
-        DropShadow (Colours::black.withAlpha (0.8f), 5, { 0, 3 }).drawForPath (g, cp);
-        g.setGradientFill (ColourGradient (hot ? col::brassHi.brighter (0.15f) : col::brassHi, cap.getX(), cap.getY(), col::brassLo, cap.getX(), cap.getBottom(), false));
-        g.fillPath (cp);
-        g.setColour (Colours::black.withAlpha (0.75f)); g.strokePath (cp, PathStrokeType (1.0f));
-        g.setColour (Colours::white.withAlpha (0.55f)); g.fillRect (Rectangle<float> (cap.getX() + 2.0f, cap.getY() + 1.0f, cap.getWidth() - 4.0f, 1.0f));
-        g.setColour (Colours::black.withAlpha (0.55f)); g.fillRect (Rectangle<float> (px - 0.5f, cy - 5.0f, 1.0f, 10.0f));
+        auto idx = Rectangle<float> (std::round (px) - 1.5f, cy - 6.0f, 3.0f, 12.0f);
+        g.setColour (Colours::white.withAlpha (0.5f)); g.fillRect (idx.translated (1.0f, 0.0f));
+        g.setColour (hot ? col::mark : col::index); g.fillRect (idx);
     }
 
     //==========================================================================
@@ -173,47 +177,49 @@ namespace hy
 
     void Row::resized()
     {
-        slider.setBounds (getLocalBounds().withTrimmedLeft (labelWidth).withTrimmedRight (valueWidth + 4));
+        if (stacked) slider.setBounds (getLocalBounds().withTrimmedTop (15));
+        else         slider.setBounds (getLocalBounds().withTrimmedLeft (labelWidth).withTrimmedRight (valueWidth + 4));
     }
 
     void Row::paint (Graphics& g)
     {
         auto r = getLocalBounds().toFloat();
-        hy::label (g, label, r.withWidth ((float) labelWidth), Justification::centredLeft, col::label, sans (11.0f));
+        auto top = stacked ? r.withHeight (16.0f) : r;
+        hy::label (g, label, stacked ? top : r.withWidth ((float) labelWidth), Justification::centredLeft, col::label, sans (11.0f));
         String v = staticValue;
         if (param != nullptr)
         {
             const float x = (float) slider.getValue();
             if (paramId == "temper" || paramId == "homekey") v = param->getCurrentValueAsText();
-            else if (paramId == "strict") v = x > 0.5f ? "on" : "off";
+            else if (paramId == "strict") v = x > 0.5f ? "On" : "Off";
             else if (paramId == "syllable") { static const char* u[3] = { "1/4", "1/8", "1/16" }; v = u[jlimit (0, 2, roundToInt (x))]; }
             else if (paramId == "every") v = String (roundToInt (x)) + (roundToInt (x) == 1 ? " bar" : " bars");
             else if (paramId == "gradus") v = String (roundToInt (x));
-            else if (paramId == "swell") v = std::abs (x - (float) roundToInt (x)) < 0.05f ? "harmonic " + String (roundToInt (x)) : String (x, 2) + " x";
+            else if (paramId == "swell") v = std::abs (x - (float) roundToInt (x)) < 0.05f ? "Harmonic " + String (roundToInt (x)) : String (x, 2) + " " + String (CharPointer_UTF8 ("\xc3\x97"));
             else if (paramId == "dronenote") { static const char* k[12] = { "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" }; v = k[jlimit (0, 11, roundToInt (x))]; }
-            else if (paramId == "droneoct") v = "octave " + String (roundToInt (x));
-            else if (paramId == "dronefifth") v = x > 0.5f ? "on" : "off";
+            else if (paramId == "droneoct") v = "Octave " + String (roundToInt (x));
+            else if (paramId == "dronefifth") v = x > 0.5f ? "On" : "Off";
             else if (paramId == "space") { static const char* sp[6] = { "Open", "Holywell", "Ambras", "Versailles", "Thomaskirche", "St Paul's" }; v = sp[jlimit (0, 5, roundToInt (x))]; }
             else if (paramId == "janmode") v = x < 0.5f ? "Keys" : "Barrels";
             else if (paramId == "idle") v = x < 0.5f ? "Sound" : "Silence";
             else if (paramId == "echotype") { static const char* et[4] = { "Plain", "St Paul's", "Simonetta", "Gol Gumbaz" }; v = et[jlimit (0, 3, roundToInt (x))]; }
             else if (paramId == "acttype") { static const char* at[5] = { "Ruckers", "Silbermann", "Swiss comb", "Franklin", "Componium" }; v = at[jlimit (0, 4, roundToInt (x))]; }
-            else if (paramId == "choirs") v = x < 0.5f ? "1 x 8ft" : x < 1.5f ? "2 x 8ft" : "8ft, 4ft";
-            else if (paramId == "figures" || paramId == "sing" || paramId == "freeze" || paramId == "keeproom" || paramId == "keepstops" || paramId == "keeptuning") v = x > 0.5f ? "on" : "off";
+            else if (paramId == "choirs") v = x < 0.5f ? "1 " + String (CharPointer_UTF8 ("\xc3\x97")) + " 8 ft" : x < 1.5f ? "2 " + String (CharPointer_UTF8 ("\xc3\x97")) + " 8 ft" : String ("8 ft and 4 ft");
+            else if (paramId == "figures" || paramId == "sing" || paramId == "freeze" || paramId == "keeproom" || paramId == "keepstops" || paramId == "keeptuning") v = x > 0.5f ? "On" : "Off";
             else if (paramId == "trim") v = String (x, 1) + " dB";
             else if (paramId == "grainms") v = String (roundToInt (x)) + " ms";
             else if (paramId == "density") v = String (x, 1) + " /s";
             else if (paramId == "gpitch") v = String (x, 1) + " st";
             else if (paramId == "orryear") v = String (roundToInt (x)) + " s";
-            else if (paramId == "pipereg") { v = x < 0.5f ? "16ft" : x < 1.5f ? "8ft" : "4ft"; if (std::abs (x - (float) roundToInt (x)) > 0.05f) v = String (x, 2); }
+            else if (paramId == "pipereg") { v = x < 0.5f ? "16 ft" : x < 1.5f ? "8 ft" : "4 ft"; if (std::abs (x - (float) roundToInt (x)) > 0.05f) v = String (x, 2); }
             else if (paramId == "echotime") v = String (roundToInt (x)) + " ms";
-            else if (paramId == "pendlen") v = String (x, 2) + " : 1";
+            else if (paramId == "pendlen") v = String (x, 2) + " to 1";
             else if (paramId == "tinedecay") v = String (x, 1) + " s";
             else if (paramId == "morph") v = String (x, 2);
             else if (paramId == "attack") v = String (x, x < 0.1f ? 3 : 2);
             else v = String (x, x >= 10.0f ? 1 : 2);
         }
-        hy::label (g, v, r.removeFromRight ((float) valueWidth), Justification::centredRight, col::text, mono (11.0f));
+        hy::label (g, v, stacked ? top : r.removeFromRight ((float) valueWidth), Justification::centredRight, col::text, mono (11.0f));
     }
 
     //==========================================================================
@@ -260,7 +266,7 @@ namespace hy
     void Segmented::paint (Graphics& g)
     {
         auto r = getLocalBounds().toFloat();
-        drawWell (g, r);
+        drawInset (g, r);
         const float w = (r.getWidth() - 4.0f) / (float) items.size();
         for (int i = 0; i < items.size(); ++i)
         {
@@ -269,7 +275,7 @@ namespace hy
             {
                 drawSelected (g, b);
             }
-            hy::label (g, items[i], b, Justification::centred, i == selected ? col::bg : col::mid, sans (11.0f));
+            hy::label (g, items[i], b, Justification::centred, i == selected ? col::text : col::mid, sans (11.0f));
         }
     }
 
@@ -315,8 +321,8 @@ void GlassView::paint (Graphics& g)
     drawWell (g, wellR);
     int sounding = 0;
     for (size_t i = 0; i < HyaloProcessor::numVoices; ++i) if (proc.uiNote[i].load() >= 0) ++sounding;
-    label (g, "Glass", { 12, 0, 80, 30 }, Justification::centredLeft, col::text, sans (11.0f, true));
-    label (g, String (sounding) + " of 6 sounding", { 70, 0, 160, 30 }, Justification::centredLeft, col::mid, sans (11.0f));
+    label (g, "Glass", { 12, 2, 200, 16 }, Justification::centredLeft, col::text, sans (11.0f, true));
+    label (g, String (sounding) + (sounding == 1 ? " bowl sounding" : " bowls sounding"), { 12, 17, 200, 11 }, Justification::centredLeft, col::label, ital (8.5f));
     Graphics::ScopedSaveState save (g);
     g.reduceClipRegion (wellR.toNearestInt());
     g.setOrigin (wellR.getTopLeft().toInt());
@@ -324,9 +330,53 @@ void GlassView::paint (Graphics& g)
     const Point<float> c (190.0f, r.getCentreY());
     const int temper = roundToInt (proc.param ("temper")), home = roundToInt (proc.param ("homekey"));
 
-    g.setColour (col::faint);
+    g.setColour (col::wFaint);
     for (int n = 52; n <= 88; n += 2)
         g.strokePath (circle (c, rimRadius (n)), PathStrokeType (0.75f));
+
+    // A rose-engine figure (the ornamental lathe of the period's watch dials and snuffboxes) cut from
+    // the whole setting: each line is a ring pushed out by two rosettes. Lobes of the first: the
+    // overtone; of the second: the glass's mode (Chladni); their depth: drift and resonance; the twist
+    // from line to line: pressure against moisture; squared toward the reed, softened toward mercury.
+    // The stops cut their own rosettes over it: jacks in twelve lobes, the comb in fine teeth, the
+    // pipes as a slow wave. It turns with the barrels' position when they run.
+    {
+        const float sw = proc.param ("swell"), chl = proc.param ("chladni"), dr = proc.param ("drift"), rs = proc.param ("resonance");
+        const float pr = proc.param ("pressure"), mo = proc.param ("moisture"), mp = proc.param ("morph");
+        const float jl = proc.eff ("jacklvl"), cl = proc.eff ("comblvl"), pl = proc.eff ("pipelvl");
+        const float turn = proc.param ("barrels") > 0.5f ? (float) std::fmod (proc.uiPpq.load() * 0.125, 1.0) * MathConstants<float>::twoPi : 0.0f;
+        const int k1 = jmax (2, roundToInt (sw) * 2), k2 = 3 + roundToInt (4.0f * chl);
+        const float a1 = 0.025f + 0.08f * dr, a2 = 0.015f + 0.06f * rs, twist = 0.04f + 0.25f * (pr - mo + 1.0f) * 0.5f;
+        const float squ = jlimit (0.0f, 1.0f, mp - 2.0f), soft = jmax (0.0f, 1.0f - std::abs (mp - 1.0f));
+        const float rIn = rimRadius (52), rOut = rimRadius (88);
+        auto rosette = [&] (int lines, float r0, float r1, std::function<float (float, int)> f, Colour cl, float width)
+        {
+            g.setColour (cl);
+            for (int L = 0; L < lines; ++L)
+            {
+                const float Rb = r0 + (r1 - r0) * (float) L / (float) jmax (1, lines - 1);
+                Path p;
+                for (int s2 = 0; s2 <= 720; ++s2)
+                {
+                    const float t = (float) s2 / 720.0f * MathConstants<float>::twoPi;
+                    const float rr = Rb * (1.0f + f (t, L));
+                    const Point<float> q (c.x + rr * std::cos (t + turn), c.y + rr * std::sin (t + turn));
+                    if (s2 == 0) p.startNewSubPath (q); else p.lineTo (q);
+                }
+                p.closeSubPath();
+                g.strokePath (p, PathStrokeType (width));
+            }
+        };
+        rosette (18, rIn, rOut, [&] (float t, int L)
+        {
+            float x = a1 * std::sin ((float) k1 * t + (float) L * twist) + a2 * std::sin ((float) k2 * t - (float) L * twist * 1.5f);
+            x = x * (1.0f - 0.5f * soft) + squ * 0.6f * a1 * (std::sin ((float) k1 * t + (float) L * twist) > 0.0f ? 1.0f : -1.0f);
+            return x;
+        }, col::ink.withAlpha (0.2f), 0.7f);
+        if (jl > 0.01f) rosette (6, rIn, rOut, [&] (float t, int L) { return 0.06f * jl * std::sin (12.0f * t + (float) L * 0.5f); }, col::accent.withAlpha (0.25f), 0.7f);
+        if (cl > 0.01f) rosette (4, rIn * 1.2f, rOut * 0.9f, [&] (float t, int) { return 0.02f * cl * std::sin (48.0f * t); }, col::accent.withAlpha (0.2f), 0.7f);
+        if (pl > 0.01f) rosette (5, rIn, rOut, [&] (float t, int L) { return 0.05f * pl * std::sin (3.0f * t + (float) L * 1.2f); }, col::accent.withAlpha (0.3f), 0.7f);
+    }
 
     struct V { int note; float level; };
     std::vector<V> vs;
@@ -380,47 +430,44 @@ void GlassView::paint (Graphics& g)
         g.strokePath (body (a * (0.4f + grit), modeN + 1.0f, ph + 0.3f), PathStrokeType (0.9f));
         g.setColour (colour.withAlpha (0.45f + 0.55f * lv));
         g.strokePath (body (a, modeN, ph), PathStrokeType (1.5f));
-        const float rr = R * (1.0f + a);
-        g.setColour (colour);
-        g.fillPath (circle ({ c.x + rr * std::cos (ph), c.y + rr * std::sin (ph) }, 3.2f));
     }
-    g.setColour (col::mid);
+    g.setColour (col::wMid);
     g.strokePath (circle (c, 9.0f), PathStrokeType (1.25f));
     g.fillPath (circle (c, 2.5f));
 
     // note table
     const float tx = 380.0f;
     auto head = sans (10.0f);
-    label (g, "Note", { tx, 16, 60, 14 }, Justification::centredLeft, col::mid, head);
-    label (g, "Hz", { tx + 60, 16, 60, 14 }, Justification::centredRight, col::mid, head);
-    label (g, "Cents", { tx + 130, 16, 60, 14 }, Justification::centredRight, col::mid, head);
-    label (g, "Level", { tx + 200, 16, 60, 14 }, Justification::centredRight, col::mid, head);
-    g.setColour (col::faint); g.drawHorizontalLine (36, tx, tx + 360.0f);
+    label (g, "Note", { tx, 16, 60, 14 }, Justification::centredLeft, col::wMid, head);
+    label (g, "Hz", { tx + 60, 16, 60, 14 }, Justification::centredRight, col::wMid, head);
+    label (g, "Cents", { tx + 130, 16, 60, 14 }, Justification::centredRight, col::wMid, head);
+    label (g, "Level", { tx + 200, 16, 60, 14 }, Justification::centredRight, col::wMid, head);
+    g.setColour (col::wFaint); g.drawHorizontalLine (36, tx, tx + 360.0f);
     static const char* names[12] = { "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" };
     if (vs.empty())
-        label (g, "Play a note.", { tx, 46, 200, 14 }, Justification::centredLeft, col::mid, sans (11.0f));
+        label (g, "No bowl sounding", { tx, 46, 200, 14 }, Justification::centredLeft, col::wMid, sans (11.0f));
     for (size_t i = 0; i < vs.size(); ++i)
     {
         const auto& v = vs[i];
         const float y = 40.0f + 18.0f * (float) i, cents = centsFor (v.note, temper, home);
         const double hz = 440.0 * std::pow (2.0, (v.note - 69) / 12.0 + cents / 1200.0);
         g.setColour (rimColour (v.note)); g.fillPath (circle ({ tx + 4, y + 7 }, 4.0f));
-        label (g, String (names[v.note % 12]) + String (v.note / 12 - 1), { tx + 14, y, 50, 14 }, Justification::centredLeft, col::text, mono (11.0f));
-        label (g, String (hz, 2), { tx + 60, y, 60, 14 }, Justification::centredRight, col::text, mono (11.0f));
-        label (g, (cents >= 0 ? "+" : "") + String (cents, 1), { tx + 130, y, 60, 14 }, Justification::centredRight, col::text, mono (11.0f));
-        g.setColour (col::faint); g.fillRect (tx + 210.0f, y + 5.5f, 50.0f, 3.0f);
-        g.setColour (col::mid);   g.fillRect (tx + 210.0f, y + 5.5f, 50.0f * jlimit (0.0f, 1.0f, v.level * 6.0f), 3.0f);
+        label (g, String (names[v.note % 12]) + String (v.note / 12 - 1), { tx + 14, y, 50, 14 }, Justification::centredLeft, col::wText, mono (11.0f));
+        label (g, String (hz, 2), { tx + 60, y, 60, 14 }, Justification::centredRight, col::wText, mono (11.0f));
+        label (g, (cents >= 0 ? "+" : "") + String (cents, 1), { tx + 130, y, 60, 14 }, Justification::centredRight, col::wText, mono (11.0f));
+        g.setColour (col::wFaint); g.fillRect (tx + 210.0f, y + 5.5f, 50.0f, 3.0f);
+        g.setColour (col::wMid);   g.fillRect (tx + 210.0f, y + 5.5f, 50.0f * jlimit (0.0f, 1.0f, v.level * 6.0f), 3.0f);
     }
 
     // partials, log frequency 100 Hz to 8 kHz
     const float lx0 = tx, lx1 = tx + 360.0f, ly0 = r.getBottom() - 34.0f;
     auto lx = [&] (double hz) { return lx0 + (lx1 - lx0) * (float) (std::log (hz / 100.0) / std::log (80.0)); };
-    label (g, "Partials", { tx, ly0 - 94, 100, 14 }, Justification::centredLeft, col::mid, head);
-    g.setColour (col::faint); g.drawHorizontalLine ((int) ly0, lx0, lx1);
+    label (g, "Partials", { tx, ly0 - 94, 100, 14 }, Justification::centredLeft, col::wMid, head);
+    g.setColour (col::wFaint); g.drawHorizontalLine ((int) ly0, lx0, lx1);
     for (int hz : { 100, 200, 500, 1000, 2000, 5000 })
     {
-        g.setColour (col::faint); g.drawVerticalLine ((int) lx (hz), ly0, ly0 + 4);
-        label (g, hz >= 1000 ? String (hz / 1000) + "k" : String (hz), { lx (hz) - 20, ly0 + 6, 40, 12 }, Justification::centred, col::mid, mono (9.0f));
+        g.setColour (col::wFaint); g.drawVerticalLine ((int) lx (hz), ly0, ly0 + 4);
+        label (g, hz >= 1000 ? String (hz / 1000) + "k" : String (hz), { lx (hz) - 20, ly0 + 6, 40, 12 }, Justification::centred, col::wMid, mono (9.0f));
     }
     const auto ratios = partialRatios (proc, 8);
     for (size_t vi = 0; vi < vs.size(); ++vi)
@@ -476,12 +523,12 @@ BodyPanel::BodyPanel (HyaloProcessor& p)
     : proc (p), material (p.apvts, "morph", "Material")
 {
     addAndMakeVisible (material);
-    material.setColumns (70, 40);
+    material.setStacked (true);
     for (auto [id, l] : { std::pair<const char*, const char*> { "chladni", "Chladni" }, { "chexp", "Exponent" },
                           { "thickness", "Thickness" }, { "stiffness", "Stiffness" }, { "vowel", "Vowel" } })
     {
         rows.push_back (std::make_unique<Row> (p.apvts, id, l));
-        rows.back()->setColumns (66, 38);
+        rows.back()->setStacked (true);
         addAndMakeVisible (*rows.back());
     }
 
@@ -528,13 +575,13 @@ void BodyPanel::updateFigure()
     {
         const double k = besselZero (0, rings + 1);
         U = [k] (double x, double y) { return besselJ (0, k * std::sqrt (x * x + y * y)); };
-        figureText = "Membrane: " + String (rings) + (rings == 1 ? " circle" : " circles");
+        figureText = "Membrane, " + String (rings) + (rings == 1 ? " nodal circle" : " nodal circles");
     }
     else if (mat == 2)
     {
         U = [coilNodes] (double x, double y) { return std::cos (coilNodes * 0.5 * std::atan2 (y, x)); };
         inside = [] (double x, double y) { const double r = std::sqrt (x * x + y * y); return std::abs (r - 0.68) < 0.12; };
-        figureText = "Coil: " + String (coilNodes) + " nodes";
+        figureText = "Coil, " + String (coilNodes) + " nodes";
     }
     else
     {
@@ -565,12 +612,12 @@ void BodyPanel::resized()
     auto r = getLocalBounds().reduced (10, 0);
     r.removeFromTop (30);
     tileArea = r.removeFromTop (92).toFloat();
-    material.setBounds (r.removeFromTop (30).reduced (2, 0));
-    r.removeFromTop (4);
-    auto lower = r.removeFromTop (160);
-    chladniArea = lower.removeFromLeft (132).withHeight (132).toFloat();
-    lower.removeFromLeft (12);
-    for (auto& row : rows) row->setBounds (lower.removeFromTop (28));
+    material.setBounds (r.removeFromTop (32));
+    r.removeFromTop (6);
+    auto lower = r.removeFromTop (5 * 32);
+    chladniArea = lower.removeFromLeft (140).withHeight (140).toFloat();
+    lower.removeFromLeft (14);
+    for (auto& row : rows) row->setBounds (lower.removeFromTop (32));
 }
 
 void BodyPanel::mouseDown (const MouseEvent& e)
@@ -608,7 +655,8 @@ void BodyPanel::mouseUp (const MouseEvent&)
 void BodyPanel::paint (Graphics& g)
 {
     drawRaised (g, getLocalBounds().toFloat());
-    label (g, "Body", { 12, 0, 200, 30 }, Justification::centredLeft, col::text, sans (11.0f, true));
+    label (g, "Body", { 12, 2, 200, 16 }, Justification::centredLeft, col::text, sans (11.0f, true));
+    label (g, "The material of the bowls", { 12, 17, 200, 11 }, Justification::centredLeft, col::label, ital (8.5f));
 
     const float morph = proc.param ("morph");
     const float w = (tileArea.getWidth() - 24.0f) / 4.0f;
@@ -675,7 +723,7 @@ void BodyPanel::paint (Graphics& g)
     if (figureMat == 3)
     {
         g.drawRect (Rectangle<float> (cc.x - 52.0f, cc.y - 19.0f, 104.0f, 38.0f), 1.0f);
-        g.setColour (col::mid); g.fillRect (cc.x - 58.0f, cc.y - 24.0f, 6.0f, 48.0f);   // the clamp
+        g.setColour (col::wMid); g.fillRect (cc.x - 58.0f, cc.y - 24.0f, 6.0f, 48.0f);   // the clamp
     }
     else g.strokePath (circle (cc, 60.0f), PathStrokeType (1.0f));
     g.setColour (col::ink.withAlpha (0.8f));
@@ -699,6 +747,7 @@ bool Module::isOn() const { return powerParam == nullptr || apvts.getRawParamete
 
 void Module::mouseDown (const MouseEvent& e)
 {
+    if (onMenu && menuArea.contains (e.position)) { onMenu(); return; }
     if (onRandom && diceArea.contains (e.position)) { onRandom(); repaint(); return; }
     if (onUndo && undoArea.contains (e.position)) { onUndo(); repaint(); return; }
     if (powerParam != nullptr && powerArea.contains (e.position))
@@ -724,7 +773,7 @@ void Module::mouseUp (const MouseEvent& e)
 
 Row& Module::addRow (std::unique_ptr<Row> row)
 {
-    row->setColumns (70, 64);
+    row->setStacked (true);
     row->setAccent (accent);
     addAndMakeVisible (*row);
     rows.push_back (std::move (row));
@@ -733,14 +782,17 @@ Row& Module::addRow (std::unique_ptr<Row> row)
 
 void Module::resized()
 {
-    auto r = getLocalBounds().reduced (10, 0);
+    auto r = getLocalBounds().reduced (12, 0);
     r.removeFromTop (30);
-    glyphArea = r.removeFromTop (glyphH).toFloat();
+    const int extras = (segmented ? 36 : 0) + (field ? 38 : 0) + 10;
+    const int n = (int) rows.size();
+    const int gh = jmin (glyphH, r.getHeight() - extras - n * 30 - 8);
+    glyphArea = r.removeFromTop (gh).toFloat();
     if (segmented) { r.removeFromTop (10); segmented->setBounds (r.removeFromTop (26)); }
     if (field)     { r.removeFromTop (10); field->setBounds (r.removeFromTop (28)); }
-    r.removeFromTop (6);
-    r.reduce (2, 0);
-    for (auto& row : rows) row->setBounds (r.removeFromTop (rowH));
+    r.removeFromTop (8);
+    const int rh = n > 0 ? jlimit (30, 40, (r.getHeight() - 6) / n) : 0;
+    for (auto& row : rows) row->setBounds (r.removeFromTop (rh));
 }
 
 void Module::paint (Graphics& g)
@@ -749,7 +801,7 @@ void Module::paint (Graphics& g)
     const bool on = isOn();
     {
         // the section's switch: an enamel stud, lit when on, sunk when off
-        auto stud = Rectangle<float> (12.0f, 9.0f, 11.0f, 11.0f);
+        auto stud = Rectangle<float> (12.0f, caption.isEmpty() ? 9.5f : 5.0f, 10.0f, 10.0f);
         const bool hot = powerParam != nullptr && isMouseOver() && powerArea.contains (getMouseXYRelative().toFloat());
         if (on)
         {
@@ -764,7 +816,14 @@ void Module::paint (Graphics& g)
             g.setColour (accent.withAlpha (hot ? 0.9f : 0.5f)); g.drawRect (stud, 1.0f);
         }
     }
-    label (g, title, { 28, 0, 200, 30 }, Justification::centredLeft, on ? col::text : col::mid, sans (11.0f, true));
+    if (caption.isEmpty())
+        label (g, title, { 28, 0, 200, 30 }, Justification::centredLeft, on ? col::text : col::mid, sans (11.0f, true));
+    else
+    {
+        // the maker and the date, under the name, as on an instrument's plate
+        label (g, title, { 28, 2, 200, 16 }, Justification::centredLeft, on ? col::text : col::mid, sans (11.0f, true));
+        label (g, caption, { 28, 17, 200, 11 }, Justification::centredLeft, col::label, ital (8.5f));
+    }
     for (auto& r : rows) r->setAlpha (on ? 1.0f : 0.4f);
     powerArea = Rectangle<float> (6.0f, 2.0f, 30.0f + sans (11.0f, true).getStringWidthFloat (title), 26.0f);
     // the dice (randomise this section) and the undo arrow
@@ -773,10 +832,18 @@ void Module::paint (Graphics& g)
     {
         undoArea = Rectangle<float> (right - 18.0f, 6.0f, 18.0f, 18.0f); right -= 24.0f;
         diceArea = Rectangle<float> (right - 18.0f, 6.0f, 18.0f, 18.0f); right -= 26.0f;
+        if (onMenu)
+        {
+            menuArea = Rectangle<float> (right - 18.0f, 6.0f, 18.0f, 18.0f); right -= 24.0f;
+            const auto mpm = isMouseOver() ? getMouseXYRelative().toFloat() : Point<float> (-1.0f, -1.0f);
+            const auto c = menuArea.getCentre();
+            Path chev; chev.startNewSubPath (c.x - 4.5f, c.y - 2.0f); chev.lineTo (c.x, c.y + 2.5f); chev.lineTo (c.x + 4.5f, c.y - 2.0f);
+            g.setColour (menuArea.contains (mpm) ? col::index : col::label); g.strokePath (chev, PathStrokeType (1.4f));
+        }
         const auto mp = isMouseOver() ? getMouseXYRelative().toFloat() : Point<float> (-1.0f, -1.0f);
         const auto d = diceArea.reduced (2.0f);
-        if (diceArea.contains (mp)) drawSelected (g, d); else { g.setColour (Colour (0xff0b0b0c)); g.fillRoundedRectangle (d, 2.0f); }
-        g.setColour (diceArea.contains (mp) ? Colour (0xff141210) : col::label); g.drawRoundedRectangle (d, 2.0f, 1.0f);
+        g.setColour (col::raisedHi.brighter (0.2f)); g.fillRoundedRectangle (d, 2.0f);
+        g.setColour (diceArea.contains (mp) ? col::mark : col::label); g.drawRoundedRectangle (d, 2.0f, 1.0f);
         for (auto pt : { Point<float> (0.28f, 0.28f), Point<float> (0.5f, 0.5f), Point<float> (0.72f, 0.72f) })
             g.fillEllipse (d.getX() + d.getWidth() * pt.x - 1.3f, d.getY() + d.getHeight() * pt.y - 1.3f, 2.6f, 2.6f);
         const auto u = undoArea.reduced (3.0f);
@@ -830,7 +897,7 @@ void HeaderBar::startNaming()
 {
     nameField = std::make_unique<TextEditor>();
     nameField->setFont (sans (12.0f));
-    nameField->setColour (TextEditor::backgroundColourId, col::well);
+    nameField->setColour (TextEditor::backgroundColourId, col::inset);
     nameField->setColour (TextEditor::textColourId, col::text);
     nameField->setColour (TextEditor::outlineColourId, col::label);
     nameField->setColour (TextEditor::focusedOutlineColourId, col::text);
@@ -875,8 +942,9 @@ void HeaderBar::resized()
     presetBox = { pageBox.getRight() + 12, cy, 290, h };
     prevArrow = presetBox.withWidth (24);
     nextArrow = presetBox.withLeft (presetBox.getRight() - 24);
+    starBox   = nextArrow.translated (-24, 0);
     saveBox   = { presetBox.getRight() + 6, cy, 50, h };
-    throwBox  = { saveBox.getRight() + 6, cy, 56, h };
+    throwBox  = { saveBox.getRight() + 6, cy, 40, h };
     droneBox  = { throwBox.getRight() + 6, cy, 58, h };
     meterBox  = { getWidth() - 16 - 96, cy, 96, h };
     abBox     = { meterBox.getX() - 14 - 112, cy, 112, h };
@@ -887,10 +955,10 @@ void HeaderBar::resized()
 void HeaderBar::paint (Graphics& g)
 {
     g.setColour (col::edge); g.drawHorizontalLine (getHeight() - 1, 0, (float) getWidth());
-    label (g, "Hyalophone", { 16, 0, 180, (float) getHeight() }, Justification::centredLeft, col::text, sans (15.0f, true));
+    label (g, "Hyalophone", { 16, 0, 180, (float) getHeight() }, Justification::centredLeft, col::raisedLo, sans (15.0f, true));
 
     {
-        drawWell (g, pageBox.toFloat());
+        drawInset (g, pageBox.toFloat());
         static const char* pages[3] = { "Friction", "Stops", "Automata" };
         const float pw = (float) (pageBox.getWidth() - 4) / 3.0f;
         for (int i = 0; i < 3; ++i)
@@ -900,15 +968,33 @@ void HeaderBar::paint (Graphics& g)
             {
                 drawSelected (g, b);
             }
-            label (g, pages[i], b, Justification::centred, i == page ? col::bg : col::mid, sans (11.0f));
+            label (g, pages[i], b, Justification::centred, i == page ? col::text : col::mid, sans (11.0f));
         }
     }
-    drawWell (g, presetBox.toFloat());
-    label (g, "<", prevArrow.toFloat(), Justification::centred, col::mid, mono (12.0f));
-    label (g, ">", nextArrow.toFloat(), Justification::centred, col::mid, mono (12.0f));
+    drawInset (g, presetBox.toFloat());
+    {
+        const auto mpa = isMouseOver() ? getMouseXYRelative() : Point<int> (-1, -1);
+        for (int side = 0; side < 2; ++side)
+        {
+            const auto b = (side == 0 ? prevArrow : nextArrow);
+            const auto c = b.toFloat().getCentre();
+            const float d = side == 0 ? -1.0f : 1.0f;
+            Path tri; tri.addTriangle (c.x + 3.0f * d, c.y, c.x - 2.5f * d, c.y - 4.5f, c.x - 2.5f * d, c.y + 4.5f);
+            g.setColour (b.contains (mpa) ? col::index : col::label); g.fillPath (tri);
+        }
+    }
     const int prog = proc.getCurrentProgram();
     label (g, proc.thrown > 0 ? String ("--") : String (prog + 1).paddedLeft ('0', 2), presetBox.toFloat().withTrimmedLeft (28).withWidth (24), Justification::centredLeft, col::mid, mono (11.0f));
-    label (g, proc.currentDisplayName(), presetBox.toFloat().withTrimmedLeft (56).withTrimmedRight (28), Justification::centredLeft, col::text, sans (12.0f));
+    label (g, proc.currentDisplayName(), presetBox.toFloat().withTrimmedLeft (56).withTrimmedRight (52), Justification::centredLeft, col::text, sans (12.0f));
+    {
+        // favourite: a five-pointed star, filled when marked
+        const bool fav = proc.thrown == 0 && proc.isFavourite (prog);
+        const auto c = starBox.toFloat().getCentre();
+        Path star; star.addStar (c, 5, 2.8f, 6.5f, 0.0f);
+        const bool hot = starBox.contains (isMouseOver() ? getMouseXYRelative() : Point<int> (-1, -1));
+        if (fav) { g.setColour (col::index); g.fillPath (star); }
+        else     { g.setColour (proc.thrown > 0 ? col::faint : hot ? col::index : col::label); g.strokePath (star, PathStrokeType (1.1f)); }
+    }
 
     const auto mp = isMouseOver() ? getMouseXYRelative() : Point<int> (-1, -1);
     auto key = [&] (Rectangle<int> b, const String& text)
@@ -918,7 +1004,15 @@ void HeaderBar::paint (Graphics& g)
         label (g, text, b.toFloat(), Justification::centred, b.contains (mp) ? col::brassHi : col::text, sans (11.0f));
     };
     key (saveBox, "Save");
-    key (throwBox, "Throw");
+    {
+        drawRaised (g, throwBox.toFloat());
+        const auto d = Rectangle<float> (18.0f, 18.0f).withCentre (throwBox.toFloat().getCentre());
+        const bool hot = throwBox.contains (mp);
+        g.setColour (col::raisedHi.brighter (0.2f)); g.fillRoundedRectangle (d, 3.0f);
+        g.setColour (hot ? col::mark : col::text); g.drawRoundedRectangle (d, 3.0f, 1.2f);
+        for (auto pt : { Point<float> (0.27f, 0.27f), Point<float> (0.73f, 0.27f), Point<float> (0.5f, 0.5f), Point<float> (0.27f, 0.73f), Point<float> (0.73f, 0.73f) })
+            g.fillEllipse (d.getX() + d.getWidth() * pt.x - 1.5f, d.getY() + d.getHeight() * pt.y - 1.5f, 3.0f, 3.0f);
+    }
     {
         const bool dOn = proc.param ("droneon") > 0.5f;
         drawRaised (g, droneBox.toFloat());
@@ -928,14 +1022,14 @@ void HeaderBar::paint (Graphics& g)
         else     { g.setColour (Colour (0xff050506)); g.fillRect (lamp); g.setColour (col::mid); g.drawRect (lamp, 1.0f); }
         label (g, "Drone", droneBox.toFloat().withTrimmedLeft (18), Justification::centred, dOn ? col::text : col::mid, sans (11.0f));
     }
-    drawWell (g, tuningBox.toFloat());
+    drawInset (g, tuningBox.toFloat());
     static const char* keys[12] = { "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" };
     static const char* temps[4] = { "Equal", "Kirnberger III", "Werckmeister III", "Meantone 1/4" };
     const int t = roundToInt (proc.param ("temper")), k = roundToInt (proc.param ("homekey"));
-    label (g, String (temps[jlimit (0, 3, t)]) + (t == 0 ? String() : "  on " + String (keys[jlimit (0, 11, k)])),
+    label (g, String (temps[jlimit (0, 3, t)]) + (t == 0 ? String() : ", on " + String (keys[jlimit (0, 11, k)])),
            tuningBox.toFloat().reduced (10, 0), Justification::centredLeft, col::text, sans (11.0f));
 
-    drawWell (g, abBox.toFloat());
+    drawInset (g, abBox.toFloat());
     const float w = (float) (abBox.getWidth() - 4) / 3.0f;
     static const char* ab[3] = { "A", "B", "Copy" };
     for (int i = 0; i < 3; ++i)
@@ -946,7 +1040,7 @@ void HeaderBar::paint (Graphics& g)
         {
             drawSelected (g, b);
         }
-        label (g, ab[i], b, Justification::centred, sel ? col::bg : col::mid, sans (11.0f));
+        label (g, ab[i], b, Justification::centred, sel ? col::text : col::mid, sans (11.0f));
     }
 
     const float pl = jlimit (0.0f, 1.0f, proc.uiPeakL.load()), pr = jlimit (0.0f, 1.0f, proc.uiPeakR.load());
@@ -967,6 +1061,7 @@ void HeaderBar::mouseDown (const MouseEvent& e)
     const int n = proc.getNumPrograms();
     if (throwBox.contains (pos)) { proc.throwState(); repaint(); }
     else if (saveBox.contains (pos)) startNaming();
+    else if (starBox.contains (pos)) { if (proc.thrown == 0) proc.toggleFavourite (proc.getCurrentProgram()); repaint(); }
     else if (droneBox.contains (pos))
     {
         const char* id = "droneon";
@@ -983,7 +1078,11 @@ void HeaderBar::mouseDown (const MouseEvent& e)
     else if (nextArrow.contains (pos)) { proc.setCurrentProgram ((proc.getCurrentProgram() + 1) % n); repaint(); }
     else if (presetBox.contains (pos))
     {
-        PopupMenu m, sub;
+        PopupMenu m, sub, favs;
+        for (int i = 0; i < n; ++i)
+            if (proc.isFavourite (i)) favs.addItem (i + 1, proc.getProgramName (i), true, i == proc.getCurrentProgram());
+        m.addSubMenu ("Favourites", favs, favs.getNumItems() > 0);
+        m.addSeparator();
         String folder;
         for (int i = 0; i < n; ++i)
         {
@@ -1042,23 +1141,23 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
     content.addAndMakeVisible (header);
     content.addAndMakeVisible (body);
 
-    // period pigments, one per section
+    // Aurora Red, Brownish Orange, Scarlet Red across each page (Werner 86, 79, 84)
     const std::pair<Module*, uint32> pigments[] = {
-        { &rail, 0xffb5483a },     // vermilion
-        { &spindle, 0xff4f8c73 },  // verdigris
-        { &barrels, 0xffc9a43e },  // orpiment
-        { &ark, 0xff5a72b0 },      // smalt
-        { &casing, 0xff9a7650 },   // umber
-        { &jacks, 0xffa65a66 },    // madder lake
-        { &comb, 0xffcdb76a },     // lead-tin yellow
-        { &pipes, 0xff4f7fb0 },    // azurite
-        { &noise, 0xffb5824a },    // raw sienna
-        { &room, 0xffa8a39a },     // lead white, dimmed
-        { &sand, 0xffc4934a },     // yellow ochre
-        { &pendulum, 0xff3a6c9e }, // Prussian blue (1704)
-        { &orrery, 0xff4f9a6c },   // malachite
-        { &search, 0xffb8505e },   // carmine
-        { &drone, 0xff7a6aa8 } };  // indigo
+        { &rail, 0xffcd6d57 },
+        { &spindle, 0xff92462f },
+        { &barrels, 0xffb63e36 },
+        { &ark, 0xffcd6d57 },
+        { &casing, 0xff92462f },
+        { &jacks, 0xffcd6d57 },
+        { &comb, 0xff92462f },
+        { &pipes, 0xffb63e36 },
+        { &noise, 0xffcd6d57 },
+        { &room, 0xff92462f },
+        { &sand, 0xffcd6d57 },
+        { &pendulum, 0xff92462f },
+        { &orrery, 0xffb63e36 },
+        { &drone, 0xffcd6d57 },
+        { &search, 0xff92462f } };
     for (auto& pg : pigments) pg.first->accent = Colour (pg.second);
     header.onPage = [this] (int pg) { showPage (pg); };
     content.addAndMakeVisible (glass);
@@ -1090,33 +1189,95 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
     fill (search, { { "searchdist", "Distance" }, { "keeproom", "Keep room" }, { "keepstops", "Keep stops" }, { "keeptuning", "Keep tuning" } });
 
     // the dice and the undo arrow on each section
-    auto wire = [this] (Module& m, StringArray extra)
+    auto snapshot = [this] (Module& m)
     {
-        m.onRandom = [this, &m, extra]
+        auto ids = m.paramIds(); ids.addArray (m.extraIds);
+        m.undoValues.clear();
+        for (auto& id : ids) m.undoValues.push_back ({ id, proc.param (id.toRawUTF8()) });
+        m.undoValues.push_back ({ "trim", proc.param ("trim") });
+        if (m.powerParam != nullptr) m.undoValues.push_back ({ m.powerParam, proc.param (m.powerParam) });
+        return ids;
+    };
+    auto refresh = [this] { for (auto* c : allModules()) c->repaint(); header.repaint(); };
+    auto wire = [this, snapshot, refresh] (Module& m, StringArray extra, std::vector<std::pair<String, std::pair<const char*, float>>> named)
+    {
+        m.extraIds = extra;
+        m.onRandom = [this, &m, snapshot, refresh]
         {
-            auto ids = m.paramIds(); ids.addArray (extra);
-            m.undoValues.clear();
-            for (auto& id : ids) m.undoValues.push_back ({ id, proc.param (id.toRawUTF8()) });
-            m.undoValues.push_back ({ "trim", proc.param ("trim") });
-            if (m.powerParam != nullptr) m.undoValues.push_back ({ m.powerParam, proc.param (m.powerParam) });
+            auto ids = snapshot (m);
             proc.randomiseSection (ids, m.powerParam);
-            m.canUndo = true;
-            for (auto* c : allModules()) c->repaint();
+            m.canUndo = true; refresh();
         };
-        m.onUndo = [this, &m]
+        m.onUndo = [this, &m, refresh]
         {
             if (! m.canUndo) return;
             for (auto& [id, v] : m.undoValues)
                 if (auto* prm = proc.apvts.getParameter (id)) prm->setValueNotifyingHost (prm->convertTo0to1 (v));
-            m.canUndo = false;
-            for (auto* c : allModules()) c->repaint();
+            m.canUndo = false; refresh();
+        };
+        // the section's own named settings, and its settings taken from any preset
+        m.onMenu = [this, &m, named, snapshot, refresh]
+        {
+            PopupMenu menu, from, sub;
+            for (size_t k = 0; k < named.size(); ++k)
+                menu.addItem ((int) k + 1, named[k].first, true, named[k].second.first[0] != '!' && std::abs (proc.param (named[k].second.first) - named[k].second.second) < 0.01f);
+            if (! named.empty()) menu.addSeparator();
+            String folder;
+            for (int i = 0; i < proc.getNumPrograms(); ++i)
+            {
+                const auto f = HyaloProcessor::getProgramFolder (i);
+                if (f != folder) { if (folder.isNotEmpty()) from.addSubMenu (folder, sub); sub = PopupMenu(); folder = f; }
+                sub.addItem (1000 + i, proc.getProgramName (i));
+            }
+            if (folder.isNotEmpty()) from.addSubMenu (folder, sub);
+            menu.addSubMenu ("Take this section from", from);
+            menu.showMenuAsync (PopupMenu::Options().withTargetScreenArea (m.localAreaToGlobal (m.menuArea.toNearestInt())),
+                [this, &m, named, snapshot, refresh] (int r)
+                {
+                    if (r <= 0) return;
+                    auto ids = snapshot (m);
+                    if (r < 1000 && named[(size_t) r - 1].second.first[0] == '!') { proc.repinInterior(); refresh(); return; }
+                    if (r < 1000) setP (proc.apvts, named[(size_t) r - 1].second.first, named[(size_t) r - 1].second.second);
+                    else proc.loadSectionFrom (r - 1000, ids);
+                    if (m.powerParam != nullptr) setP (proc.apvts, m.powerParam, 1.0f);
+                    m.canUndo = true; refresh();
+                });
         };
     };
-    wire (rail, {}); wire (spindle, {}); wire (casing, { "thickness", "chladni", "chexp" }); wire (barrels, {}); wire (ark, {});
-    wire (jacks, {}); wire (comb, {}); wire (pipes, {}); wire (noise, {}); wire (room, {});
-    wire (sand, {}); wire (pendulum, {}); wire (orrery, {}); wire (drone, {});
-    search.actionText = "Throw";
-    search.onAction = [this] { proc.throwState(); };
+    using N = std::vector<std::pair<String, std::pair<const char*, float>>>;
+    rail.caption = "Franklin, 1761";
+    spindle.caption = "Franklin, 1761";
+    barrels.caption = "Componium, 1821";
+    ark.caption = "Kircher, 1650";
+    casing.caption = "The armonica's case";
+    jacks.caption = "Ruckers, Antwerp";
+    comb.caption = "Favre, Geneva, 1796";
+    pipes.caption = "Maelzel, Vienna, 1805";
+    noise.caption = "The mechanism heard";
+    room.caption = "Rooms of the period";
+    sand.caption = "Grains of sound";
+    pendulum.caption = "Winkel, 1814";
+    orrery.caption = "Rowley, 1712";
+    drone.caption = "Bourdon";
+    search.caption = "Würfelspiel, 1792";
+    wire (rail, {}, {}); wire (spindle, {}, {}); wire (casing, { "thickness", "chladni", "chexp" }, {});
+    wire (barrels, { "seqmode" }, N { { "Barrels, as in the Componium", { "seqmode", 0.0f } }, { "Dice, as in the Musikalisches W" + String (CharPointer_UTF8 ("\xc3\xbc")) + "rfelspiel", { "seqmode", 1.0f } },
+                                    { "Repin the inner steps", { "!repin", 0.0f } } });
+    wire (ark, {}, {});
+    wire (jacks, {}, N { { "One 8 ft choir", { "choirs", 0.0f } }, { "Two 8 ft choirs", { "choirs", 1.0f } }, { "8 ft and 4 ft", { "choirs", 2.0f } } });
+    wire (comb, {}, {});
+    wire (pipes, {}, N { { "Register 16 ft", { "pipereg", 0.0f } }, { "Register 8 ft", { "pipereg", 1.0f } }, { "Register 4 ft", { "pipereg", 2.0f } },
+                         { "Janissary struck by keys", { "janmode", 0.0f } }, { "Janissary on the barrels", { "janmode", 1.0f } } });
+    wire (noise, {}, N { { "Ruckers harpsichord, Antwerp", { "acttype", 0.0f } }, { "Silbermann tracker organ, Freiberg", { "acttype", 1.0f } },
+                         { "Swiss cylinder movement", { "acttype", 2.0f } }, { "Franklin's armonica, 1762", { "acttype", 3.0f } }, { "Componium, Winkel, 1821", { "acttype", 4.0f } } });
+    wire (room, {}, N { { "Open field", { "space", 0.0f } }, { "Holywell Music Room, Oxford, 1748", { "space", 1.0f } }, { "Kunstkammer, Schloss Ambras", { "space", 2.0f } },
+                        { "Galerie des Glaces, Versailles, 1684", { "space", 3.0f } }, { "Thomaskirche, Leipzig", { "space", 4.0f } }, { "St Paul's Cathedral, London", { "space", 5.0f } },
+                        { "Echo, plain", { "echotype", 0.0f } }, { "Echo, St Paul's whispering gallery", { "echotype", 1.0f } },
+                        { "Echo, Villa Simonetta", { "echotype", 2.0f } }, { "Echo, Gol Gumbaz", { "echotype", 3.0f } } });
+    wire (sand, {}, {}); wire (pendulum, {}, {}); wire (orrery, {}, {}); wire (drone, {}, {});
+    // Search: its dice is the Throw, and its undo goes back to the sound before
+    search.onRandom = [this, refresh] { searchUndo = proc.apvts.copyState(); proc.throwState(); search.canUndo = true; refresh(); };
+    search.onUndo = [this, refresh] { if (searchUndo.isValid()) { proc.apvts.replaceState (searchUndo.createCopy()); proc.thrown = 0; } search.canUndo = false; refresh(); };
     for (Module* m : { &jacks, &comb, &pipes, &noise, &room, &sand, &pendulum, &orrery, &search, &drone }) { m->glyphH = 136; m->rowH = 26; }
     spindle.rowH = 26;
     room.glyphH = 112;
@@ -1127,7 +1288,7 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
     barrels.addAndMakeVisible (*barrels.segmented);
     for (auto [id, l] : { std::pair<const char*, const char*> { "chance", "Chance" }, { "every", "Every" }, { "gradus", "Gradus" }, { "bdepth", "Depth" }, { "figures", "Play keys" } })
         barrels.addRow (std::make_unique<Row> (apvts, id, l));
-    barrels.actionText = "Repin";
+    barrels.actionText = {};
     barrels.onAction = [this] { proc.repinInterior(); };
 
     ark.field = std::make_unique<ArkField>();
@@ -1136,7 +1297,7 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
     ark.field->setFont (sans (12.0f));
     ark.field->applyFontToAllText (sans (12.0f), true);
     ark.field->applyFontToAllText (sans (11.0f));
-    ark.field->setColour (TextEditor::backgroundColourId, col::well);
+    ark.field->setColour (TextEditor::backgroundColourId, col::inset);
     ark.field->setColour (TextEditor::textColourId, col::text);
     ark.field->setColour (TextEditor::outlineColourId, col::faint);
     ark.field->setColour (TextEditor::focusedOutlineColourId, col::mid);
@@ -1188,7 +1349,7 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
     spindle.drawGlyph = [this] (Graphics& g, Rectangle<float> r)
     {
         const float drift = proc.param ("drift"), rate = proc.param ("driftrate");
-        static const char* names[3] = { "morph", "fm", "swell" };
+        static const char* names[3] = { "Material", "Pitch drift", "Overtone" };
         for (int L = 0; L < 3; ++L)
         {
             const float y0 = 30.0f + 36.0f * (float) L;
@@ -1205,7 +1366,7 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
             }
             g.setColour (L == 0 ? gk::ink () : gk::mid ());
             g.strokePath (p, PathStrokeType (1.25f));
-            label (g, names[L], { r.getRight() - 60, y0 - 4, 50, 12 }, Justification::centredRight, gk::mid (), mono (9.0f));
+            label (g, names[L], { r.getRight() - 60, y0 - 4, 50, 12 }, Justification::centredRight, gk::mid (), sans (8.5f));
         }
     };
 
@@ -1243,7 +1404,7 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
             }
         }
         if (playing) { g.setColour (gk::text ().withAlpha (0.25f)); g.fillRect (x0 + sw * (float) step, fy, sw, fh); }
-        label (g, playing ? "figure, played on held keys" : "figure (Play keys is off)", { x0, 0.0f, w, 11.0f }, Justification::centredLeft, gk::mid (), sans (8.0f));
+        label (g, playing ? "Figure, played on held keys" : "Figure, keys off", { x0, 0.0f, w, 11.0f }, Justification::centredLeft, gk::mid (), sans (8.5f));
         // pins: sixteen columns, eight rows
         const auto pins = proc.getPins();
         const float cw = w / 16.0f;
@@ -1260,10 +1421,10 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
             }
         }
         g.setColour (gk::mid ()); g.drawVerticalLine ((int) (x0 + cw * 8.0f), pinTop - 4.0f, pinTop + pinCell * 8.0f + 4.0f);
-        label (g, dice ? ("dice: " + String (proc.uiDice.load())) : String ("A"), { x0, pinTop + pinCell * 8.0f + 4.0f, 80.0f, 11.0f }, Justification::centredLeft, gk::mid (), sans (8.0f));
-        label (g, "B", { x0 + cw * 8.0f + 2.0f, pinTop + pinCell * 8.0f + 4.0f, 20.0f, 11.0f }, Justification::centredLeft, gk::mid (), sans (8.0f));
-        if (on) label (g, String::charToString ((juce_wchar) (state < 8 ? 'A' : 'B')) + String (state % 8 + 1) + ", swell " + String (proc.uiSwell.load()) + ":1",
-                       { x1 - 110.0f, pinTop + pinCell * 8.0f + 4.0f, 110.0f, 11.0f }, Justification::centredRight, gk::mid (), sans (8.0f));
+        label (g, dice ? ("Dice " + String (proc.uiDice.load())) : String ("Barrel A"), { x0, pinTop + pinCell * 8.0f + 4.0f, 80.0f, 11.0f }, Justification::centredLeft, gk::mid (), sans (8.5f));
+        label (g, "Barrel B", { x0 + cw * 8.0f + 4.0f, pinTop + pinCell * 8.0f + 4.0f, 60.0f, 11.0f }, Justification::centredLeft, gk::mid (), sans (8.5f));
+        if (on) label (g, "Step " + String::charToString ((juce_wchar) (state < 8 ? 'A' : 'B')) + String (state % 8 + 1) + ", overtone " + String (proc.uiSwell.load()),
+                       { x1 - 120.0f, 0.0f, 120.0f, 11.0f }, Justification::centredRight, gk::mid (), sans (8.5f));
     };
     barrels.onGlyph = [this] (Point<float> q, int phase)
     {
@@ -1277,7 +1438,7 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
     ark.drawGlyph = [this] (Graphics& g, Rectangle<float> r)
     {
         const auto syl = mech::scan (ark.field->getText(), proc.param ("strict") > 0.5f);
-        if (syl.empty()) { label (g, "Type a line below.", r, Justification::centred, gk::mid (), sans (11.0f)); return; }
+        if (syl.empty()) { label (g, "Type a line of verse below", r, Justification::centred, gk::mid (), sans (11.0f)); return; }
         const int cur = proc.uiSyllable.load();
         const int first = cur < 0 ? 0 : jmax (0, jmin ((int) syl.size() - 6, cur - 2));
         const float w = (r.getWidth() - 20.0f) / 6.0f;
@@ -1286,7 +1447,7 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
             const auto& sy = syl[(size_t) (first + k)];
             const bool now = first + k == cur;
             const float mx = 10.0f + w * (float) k + w / 2.0f;
-            label (g, sy.text, { mx - w / 2, 50, w, 16 }, Justification::centred, now ? gk::text () : col::label, sans (13.0f, now));
+            label (g, sy.text, { mx - w / 2, 50, w, 16 }, Justification::centred, now ? gk::text () : gk::mid (), sans (13.0f, now));
             g.setColour (now ? gk::text () : gk::ink ().withAlpha (0.7f));
             if (sy.longQ) g.drawLine (mx - 7, 36, mx + 7, 36, 1.5f);
             else { Path br; br.startNewSubPath (mx - 6, 32); br.quadraticTo (mx, 41, mx + 6, 32); g.strokePath (br, PathStrokeType (1.4f)); }
@@ -1327,11 +1488,11 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
         Path v; v.startNewSubPath (xf (1200), 14); v.lineTo (xf (1200), base);
         PathStrokeType (1.0f).createDashedStroke (dashed, v, dl, 2);
         g.setColour (gk::mid ().withAlpha (0.4f + 0.6f * bray)); g.fillPath (dashed);
-        label (g, "bray", { xf (1200) + 4, 12, 40, 12 }, Justification::centredLeft, gk::mid (), mono (9.0f));
+        label (g, "Bray", { xf (1200) + 4, 12, 40, 12 }, Justification::centredLeft, gk::mid (), sans (8.5f));
         g.setColour (gk::ink ()); g.strokePath (p, PathStrokeType (1.4f));
-        label (g, "100", { 10, base + 6, 40, 12 }, Justification::centredLeft, gk::mid (), mono (9.0f));
-        label (g, "1k", { xf (1000) - 20, base + 6, 40, 12 }, Justification::centred, gk::mid (), mono (9.0f));
-        label (g, "6k", { r.getRight() - 50, base + 6, 40, 12 }, Justification::centredRight, gk::mid (), mono (9.0f));
+        label (g, "100", { 10, base + 6, 40, 12 }, Justification::centredLeft, gk::mid (), sans (8.5f));
+        label (g, "1k", { xf (1000) - 20, base + 6, 40, 12 }, Justification::centred, gk::mid (), sans (8.5f));
+        label (g, "6k", { r.getRight() - 50, base + 6, 40, 12 }, Justification::centredRight, gk::mid (), sans (8.5f));
     };
 
     // ---- Stops page drawings ----
@@ -1357,8 +1518,8 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
             for (float hx = pad.getX(); hx < pad.getRight(); hx += 3.0f) g.drawLine (hx, pad.getY(), hx + 3.0f, pad.getBottom(), 0.8f);
             g.drawRect (pad, 1.0f);
         }
-        label (g, "nut", { x0 - 6.0f, 112.0f, 40.0f, 12.0f }, Justification::centredLeft, gk::mid (), mono (9.0f));
-        label (g, "bridge", { x1 - 40.0f, 112.0f, 46.0f, 12.0f }, Justification::centredRight, gk::mid (), mono (9.0f));
+        label (g, "Nut", { x0 - 6.0f, 112.0f, 40.0f, 12.0f }, Justification::centredLeft, gk::mid (), sans (8.5f));
+        label (g, "Bridge", { x1 - 40.0f, 112.0f, 46.0f, 12.0f }, Justification::centredRight, gk::mid (), sans (8.5f));
     };
     comb.drawGlyph = [this] (Graphics& g, Rectangle<float> r)
     {
@@ -1398,7 +1559,7 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
             g.strokePath (foot, PathStrokeType (1.2f));
             g.drawLine (x, base - 22.0f, x + pw, base - 22.0f, 1.0f);   // the mouth
             if (flue < 0.5f) g.fillRect (x - 2.0f, top - 4.0f, pw + 4.0f, 4.0f);
-            label (g, feet[i], { x + pw + 4.0f, base - 12.0f, 20.0f, 12.0f }, Justification::centredLeft, gk::mid (), mono (9.0f));
+            label (g, feet[i], { x + pw + 4.0f, base - 12.0f, 20.0f, 12.0f }, Justification::centredLeft, gk::mid (), sans (8.5f));
         }
     };
     noise.drawGlyph = [this] (Graphics& g, Rectangle<float> r)
@@ -1462,7 +1623,7 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
             gear ({ cx + 20, 62 }, 18, 10, -time * 0.5f * 1.4f);
             g.drawLine (cx + 40, 30 - lift, cx + 70, 50, 1.3f);
         }
-        label (g, names[type], { 10, r.getBottom() - 18, r.getWidth() - 20, 14 }, Justification::centredLeft, gk::mid (), sans (9.0f));
+        label (g, names[type], { 10, r.getBottom() - 18, r.getWidth() - 20, 14 }, Justification::centredLeft, gk::mid (), sans (8.5f));
     };
     room.drawGlyph = [this] (Graphics& g, Rectangle<float> r)
     {
@@ -1497,53 +1658,80 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
             if (tms > span || a < 1.0f) break;
             g.setColour (gk::mid ()); g.drawLine (X (tms), base, X (tms), base - a, 1.6f);
         }
-        label (g, full[sp], { x0, 4.0f, x1 - x0, 12.0f }, Justification::centredLeft, gk::mid (), sans (9.0f));
-        label (g, "0", { x0, base + 2.0f, 20.0f, 12.0f }, Justification::centredLeft, gk::mid (), mono (9.0f));
-        label (g, "0.1", { X (100.0f) - 15.0f, base + 2.0f, 30.0f, 12.0f }, Justification::centred, gk::mid (), mono (9.0f));
-        label (g, "0.5", { X (500.0f) - 15.0f, base + 2.0f, 30.0f, 12.0f }, Justification::centred, gk::mid (), mono (9.0f));
-        label (g, "2 s", { x1 - 30.0f, base + 2.0f, 30.0f, 12.0f }, Justification::centredRight, gk::mid (), mono (9.0f));
+        label (g, full[sp], { x0, 4.0f, x1 - x0, 12.0f }, Justification::centredLeft, gk::mid (), sans (8.5f));
+        label (g, "0", { x0, base + 2.0f, 20.0f, 12.0f }, Justification::centredLeft, gk::mid (), sans (8.5f));
+        label (g, "0.1", { X (100.0f) - 15.0f, base + 2.0f, 30.0f, 12.0f }, Justification::centred, gk::mid (), sans (8.5f));
+        label (g, "0.5", { X (500.0f) - 15.0f, base + 2.0f, 30.0f, 12.0f }, Justification::centred, gk::mid (), sans (8.5f));
+        label (g, "2 s", { x1 - 30.0f, base + 2.0f, 30.0f, 12.0f }, Justification::centredRight, gk::mid (), sans (8.5f));
     };
     sand.drawGlyph = [this] (Graphics& g, Rectangle<float> r)
     {
-        // the last 1.5 s of sound as a strip; grains are lifted from scattered points within it
+        // A chart of the grains. Across: where in the last 1.5 s each grain is taken from (now at the
+        // right). Up: its transposition, on lines at the octaves, fifths and unison. Each grain is
+        // drawn as long as it lasts.
         const float amt = proc.param ("sand"), gms = proc.param ("grainms"), dens = proc.param ("density"), sc = proc.param ("scatter");
         const float gp = proc.param ("gpitch"), frz = proc.param ("freeze");
-        const float x0 = 12.0f, x1 = r.getRight() - 12.0f, y0 = 92.0f;
-        g.setColour (gk::faint ()); g.drawHorizontalLine ((int) y0, x0, x1);
-        Random rr ((int64) (time * dens * 0.5f));
+        const float x0 = 30.0f, x1 = r.getRight() - 10.0f, y0 = 12.0f, y1 = r.getBottom() - 20.0f;
+        auto Y = [&] (float st) { return (y0 + y1) * 0.5f - st / 24.0f * (y1 - y0); };
+        for (int st : { -12, -7, 0, 7, 12 })
+        {
+            g.setColour (st == 0 ? gk::mid () : gk::faint ()); g.fillRect (Rectangle<float> (x0, std::round (Y ((float) st)), x1 - x0, 1.0f));
+            label (g, (st > 0 ? "+" : "") + String (st), { 4.0f, Y ((float) st) - 6.0f, 22.0f, 12.0f }, Justification::centredRight, gk::mid (), sans (8.5f));
+        }
+        for (int k = 0; k <= 3; ++k)
+        {
+            const float tx = std::round (x0 + (x1 - x0) * (float) k / 3.0f);
+            g.setColour (gk::faint ()); g.fillRect (Rectangle<float> (tx, y1 + 2.0f, 1.0f, 3.0f));
+            label (g, String (1.5f - 0.5f * (float) k, 1) + " s", { tx - 18.0f, y1 + 5.0f, 36.0f, 11.0f }, Justification::centred, gk::mid (), sans (8.5f));
+        }
+        Random rr ((int64) (time * jmax (1.0f, dens) * 0.5f));
         const int n = jlimit (1, 40, roundToInt (dens * 0.6f));
-        const float wpx = (x1 - x0) * gms / 1500.0f;
+        const float wpx = jmax (2.0f, (x1 - x0) * gms / 1500.0f);
+        static const int steps[5] = { 0, 12, -12, 7, -7 };
         for (int k = 0; k < n; ++k)
         {
-            const float pos = x0 + 6.0f + (x1 - x0 - 12.0f - wpx) * (1.0f - sc * rr.nextFloat()), pitch = gp * (2.0f * rr.nextFloat() - 1.0f);
-            const float h = 18.0f + 40.0f * amt * (0.5f + 0.5f * rr.nextFloat());
-            const float lift = -pitch * 2.2f;
-            Path w;
-            for (int i = 0; i <= 20; ++i) { const float u = (float) i / 20.0f; const Point<float> q (pos + wpx * u, y0 - 6.0f + lift - h * (0.5f - 0.5f * std::cos (u * 6.2832f))); if (i == 0) w.startNewSubPath (q); else w.lineTo (q); }
-            g.setColour (acc().withAlpha (0.35f + 0.55f * amt)); g.strokePath (w, PathStrokeType (1.0f));
+            const float back = sc * rr.nextFloat();
+            const float pos = x1 - wpx - (x1 - x0 - wpx) * back;
+            const int st = steps[rr.nextInt (5)];
+            const float stv = std::abs ((float) st) <= gp + 0.01f ? (float) st : 0.0f;
+            auto grain = Rectangle<float> (pos, Y (stv) - 3.0f, wpx, 6.0f);
+            g.setColour (acc().withAlpha (0.35f + 0.6f * amt)); g.fillRect (grain);
         }
-        label (g, frz > 0.5f ? "held" : "last 1.5 s", { x0, y0 + 4.0f, 100.0f, 12.0f }, Justification::centredLeft, gk::mid (), sans (9.0f));
+        label (g, frz > 0.5f ? "Held" : "Last 1.5 s", { x0, y0 - 10.0f, 100.0f, 11.0f }, Justification::centredLeft, gk::mid (), ital (8.5f));
     };
     pendulum.drawGlyph = [this] (Graphics& g, Rectangle<float> r)
     {
-        // the double pendulum as it swings, with the path of its lower bob
+        // Winkel's double pendulum (Amsterdam, 1814, the principle of the metronome): two arms and two
+        // bobs from one pivot, read against a divided arc in degrees.
         const float t1 = proc.uiPend[0].load(), t2 = proc.uiPend[1].load(), l2 = proc.param ("pendlen");
-        const Point<float> pivot (r.getCentreX(), 14.0f);
-        const float scale = 50.0f / (1.0f + l2 * 0.5f);
+        const Point<float> pivot (r.getCentreX(), 16.0f);
+        const float scale = (r.getHeight() - 56.0f) / (1.0f + l2);
+        const float arcR = scale * (1.0f + l2) + 4.0f;
+        g.setColour (gk::faint ());
+        Path arc; arc.addCentredArc (pivot.x, pivot.y, arcR, arcR, 0.0f, MathConstants<float>::pi - 1.05f, MathConstants<float>::pi + 1.05f, true);
+        g.strokePath (arc, PathStrokeType (1.0f));
+        for (int d = -60; d <= 60; d += 10)
+        {
+            const float a = (float) d * MathConstants<float>::pi / 180.0f, len = d % 30 == 0 ? 6.0f : 3.0f;
+            const Point<float> u (std::sin (a), std::cos (a));
+            g.drawLine (pivot.x + u.x * arcR, pivot.y + u.y * arcR, pivot.x + u.x * (arcR - len), pivot.y + u.y * (arcR - len), 1.0f);
+            if (d % 30 == 0)
+                label (g, String (std::abs (d)), { pivot.x + u.x * (arcR + 9.0f) - 10.0f, pivot.y + u.y * (arcR + 9.0f) - 6.0f, 20.0f, 12.0f },
+                       Justification::centred, gk::mid (), sans (8.5f));
+        }
         const Point<float> b1 (pivot.x + scale * std::sin (t1), pivot.y + scale * std::cos (t1));
         const Point<float> b2 (b1.x + scale * l2 * std::sin (t2), b1.y + scale * l2 * std::cos (t2));
-        trace.push_back (b2); if (trace.size() > 240) trace.erase (trace.begin());
-        Path tp; for (size_t i = 0; i < trace.size(); ++i) { if (i == 0) tp.startNewSubPath (trace[i]); else tp.lineTo (trace[i]); }
-        g.setColour (acc().withAlpha (0.45f)); g.strokePath (tp, PathStrokeType (0.9f));
-        g.setColour (gk::text ()); g.drawLine ({ pivot, b1 }, 1.4f); g.drawLine ({ b1, b2 }, 1.4f);
-        g.fillPath (circle (b1, 4.0f)); g.setColour (acc()); g.fillPath (circle (b2, 4.5f));
-        g.setColour (gk::mid ()); g.fillRect (pivot.x - 14.0f, pivot.y - 3.0f, 28.0f, 3.0f);
+        g.setColour (gk::text ()); g.drawLine ({ pivot, b1 }, 1.5f); g.drawLine ({ b1, b2 }, 1.5f);
+        g.fillPath (circle (b1, 4.0f)); g.setColour (acc()); g.fillPath (circle (b2, 5.0f));
+        g.setColour (gk::text ()); g.fillRect (pivot.x - 16.0f, pivot.y - 4.0f, 32.0f, 2.0f); g.fillPath (circle (pivot, 2.0f));
+        const auto deg = [] (float a) { return String (roundToInt (std::remainder (a, MathConstants<float>::twoPi) * 180.0f / MathConstants<float>::pi)) + String (CharPointer_UTF8 ("\xc2\xb0")); };
+        label (g, "Upper " + deg (t1) + ", lower " + deg (t2), { 8.0f, 6.0f, 120.0f, 12.0f }, Justification::centredLeft, gk::mid (), ital (8.5f));
     };
     orrery.drawGlyph = [this] (Graphics& g, Rectangle<float> r)
     {
         // Sun, Mercury, Venus, Earth, Mars on their orbits (radii by the cube root of their periods squared, compressed)
         static const float rad[4] = { 16, 26, 36, 50 };
-        static const char* nm[4] = { "Mercury: Chladni", "Venus: vowel", "Earth: resonance", "Mars: swell" };
+        static const char* nm[4] = { "Mercury, Chladni", "Venus, vowel", "Earth, resonance", "Mars, overtone" };
         const Point<float> c (r.getX() + 62.0f, r.getCentreY());
         g.setColour (gk::text ()); g.fillPath (circle (c, 4.0f));
         for (int i = 0; i < 4; ++i)
@@ -1551,7 +1739,7 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
             g.setColour (gk::faint ()); g.strokePath (circle (c, rad[i]), PathStrokeType (0.8f));
             const float a = proc.uiOrbit[i].load() * MathConstants<float>::twoPi - MathConstants<float>::halfPi;
             g.setColour (acc()); g.fillPath (circle ({ c.x + rad[i] * std::cos (a), c.y + rad[i] * std::sin (a) }, i == 2 ? 3.2f : 2.6f));
-            label (g, nm[i], { 128.0f, 30.0f + 18.0f * (float) i, r.getWidth() - 132.0f, 12.0f }, Justification::centredLeft, gk::mid (), sans (9.0f));
+            label (g, nm[i], { 128.0f, 30.0f + 18.0f * (float) i, r.getWidth() - 132.0f, 12.0f }, Justification::centredLeft, gk::mid (), sans (8.5f));
         }
     };
     drone.drawGlyph = [this] (Graphics& g, Rectangle<float> r)
@@ -1572,15 +1760,15 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
             if (fifth) { g.setColour (gk::mid ().withAlpha (0.6f)); g.drawLine (X ((float) h * 1.5f), base, X ((float) h * 1.5f), base - tall * 0.5f, 1.0f); }
         }
         label (g, String (k[jlimit (0, 11, nn)]) + String (oc) + (fifth ? " and " + String (k[(nn + 7) % 12]) : String()), { x0, 6.0f, 120.0f, 16.0f }, Justification::centredLeft, gk::text (), sans (12.0f));
-        label (g, "harmonics 1 to 16", { x0, base + 4.0f, 120.0f, 12.0f }, Justification::centredLeft, gk::mid (), sans (8.0f));
+        label (g, "Harmonics 1 to 16", { x0, base + 4.0f, 120.0f, 12.0f }, Justification::centredLeft, gk::mid (), sans (8.5f));
     };
     search.drawGlyph = [this] (Graphics& g, Rectangle<float> r)
     {
         // every throw kept, placed by material (across) and by how hard it is rubbed (up); click one to go back
         const float x0 = 14.0f, x1 = r.getRight() - 14.0f, y0 = 16.0f, y1 = r.getBottom() - 22.0f;
         g.setColour (gk::faint ()); g.drawRect (Rectangle<float> (x0, y0, x1 - x0, y1 - y0), 0.8f);
-        static const char* mats[4] = { "glass", "mercury", "spring", "reed" };
-        for (int m = 0; m < 4; ++m) label (g, mats[m], { x0 + (x1 - x0) * (float) m / 3.0f - 22.0f, y1 + 4.0f, 44.0f, 12.0f }, Justification::centred, gk::mid (), sans (8.0f));
+        static const char* mats[4] = { "Glass", "Mercury", "Spring", "Reed" };
+        for (int m = 0; m < 4; ++m) label (g, mats[m], { x0 + (x1 - x0) * (float) m / 3.0f - 22.0f, y1 + 4.0f, 44.0f, 12.0f }, Justification::centred, gk::mid (), sans (8.5f));
         Path line;
         for (size_t i = 0; i < proc.history.size(); ++i)
         {
@@ -1596,7 +1784,7 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
             const bool cur = (int) i == proc.historyPos;
             g.setColour (cur ? acc() : gk::ink ().withAlpha (0.6f)); g.fillPath (circle (q, cur ? 4.5f : 3.0f));
         }
-        if (proc.history.empty()) label (g, "Throw to begin.", { x0, y0, x1 - x0, y1 - y0 }, Justification::centred, gk::mid (), sans (10.0f));
+        if (proc.history.empty()) label (g, "Throw the dice to begin", { x0, y0, x1 - x0, y1 - y0 }, Justification::centred, gk::mid (), sans (10.0f));
     };
     search.onGlyph = [this] (Point<float> q, int phase)
     {

@@ -6,23 +6,34 @@
 
 namespace hy
 {
-    // Palette: graphite chassis, smoked-glass wells, pale ink. Note colours are Franklin's rim colours.
-    // The case: black lacquer; the figures under cobalt glass; brass for what is set or pressed
+    // Werner's Nomenclature of Colours (Syme, 1814): a Reddish Black (21) case, Greyish White (8)
+    // panels, the figures under Olive Green (59) glass drawn in Greenish White (6), lettering in Ink
+    // Black (22). Sections in Aurora Red (86), Brownish Orange (79) and Scarlet Red (84); what is
+    // selected in Arterial Blood Red (87).
     namespace col
     {
-        const juce::Colour bg       { 0xff121212 };   // lacquer
-        const juce::Colour raisedHi { 0xff262524 };
-        const juce::Colour raisedLo { 0xff1a1a19 };
-        const juce::Colour well     { 0xff090c12 };   // cobalt glass, nearly black
-        const juce::Colour ink      { 0xffdfe4ea };   // lines under the glass
-        const juce::Colour text     { 0xffeceef1 };
-        const juce::Colour label    { 0xffa2a7ae };
-        const juce::Colour mid      { 0xff6f747b };
-        const juce::Colour faint    { 0xff343941 };
-        const juce::Colour edge     { 0xff040404 };
-        const juce::Colour brassHi  { 0xffead39a };
-        const juce::Colour brass    { 0xffc4a15a };
-        const juce::Colour brassLo  { 0xff7f6128 };
+        const juce::Colour bg       { 0xff433635 };   // Reddish Black (21)
+        const juce::Colour raisedHi { 0xffe9e6d4 };
+        const juce::Colour raisedLo { 0xffe2ddc6 };   // Greyish White (8)
+        const juce::Colour inset    { 0xffd3ceb9 };
+        const juce::Colour slot     { 0xffbcb7a6 };
+        const juce::Colour well     { 0xff67765b };   // Olive Green (59)
+        const juce::Colour ink      { 0xfff2ebcd };   // Greenish White (6)
+        const juce::Colour wText    { 0xfff2ebcd };
+        const juce::Colour wMid     { 0xffbabc9f };
+        const juce::Colour wFaint   { 0xff8a9378 };
+        const juce::Colour text     { 0xff252024 };   // Ink Black (22)
+        const juce::Colour label    { 0xff544f4c };
+        const juce::Colour mid      { 0xff847e75 };
+        const juce::Colour faint    { 0xffb3ae9e };
+        const juce::Colour edge     { 0xff2a2120 };
+        const juce::Colour accent   { 0xffcd6d57 };   // Aurora Red (86)
+        const juce::Colour glass    { 0xfff2ebcd };
+        const juce::Colour mark     { 0xff711518 };   // Arterial Blood Red (87)
+        const juce::Colour index    { 0xff252024 };
+        const juce::Colour brassHi  { 0xff711518 };
+        const juce::Colour brass    { 0xff711518 };
+        const juce::Colour brassLo  { 0xff544f4c };
     }
 
     juce::Colour rimColour (int midiNote);
@@ -57,6 +68,7 @@ namespace hy
         void resized() override;
         void setColumns (int labelW, int valueW) { labelWidth = labelW; valueWidth = valueW; resized(); }
         void setAccent (juce::Colour c) { look.accent = c; repaint(); }
+        void setStacked (bool s) { stacked = s; resized(); repaint(); }
         const juce::String& getParamId() const { return paramId; }
 
     private:
@@ -66,6 +78,7 @@ namespace hy
         std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> attachment;
         juce::RangedAudioParameter* param = nullptr;
         int labelWidth = 64, valueWidth = 40;
+        bool stacked = false;   // name and value on one line, the full-width scale below
     };
 
     // Text field that only holds the keyboard while you are typing in it, so the host keeps musical typing
@@ -156,7 +169,9 @@ public:
     // glyph gestures in glyph coordinates; phase 0 down, 1 drag, 2 up
     std::function<void (juce::Point<float>, int phase)> onGlyph;
     std::function<void()> onAction;      // the text button in the title bar
-    std::function<void()> onRandom, onUndo;
+    std::function<void()> onRandom, onUndo, onMenu;
+    juce::StringArray extraIds;
+    juce::String caption;   // maker and date, under the title
     bool canUndo = false;
     std::vector<std::pair<juce::String, float>> undoValues;
     juce::String actionText;
@@ -172,7 +187,7 @@ private:
 public:
     const char* powerParam;
     std::vector<std::unique_ptr<hy::Row>> rows;
-    juce::Rectangle<float> glyphArea, powerArea, actionArea, diceArea, undoArea;
+    juce::Rectangle<float> glyphArea, powerArea, actionArea, diceArea, undoArea, menuArea;
     bool glyphDrag = false;
 };
 
@@ -190,7 +205,7 @@ public:
 private:
     void parameterChanged (const juce::String&, float) override;
     HyaloProcessor& proc;
-    juce::Rectangle<int> presetBox, prevArrow, nextArrow, tuningBox, abBox, meterBox, pageBox, throwBox, saveBox, droneBox;
+    juce::Rectangle<int> presetBox, prevArrow, nextArrow, tuningBox, abBox, meterBox, pageBox, throwBox, saveBox, droneBox, starBox;
     std::unique_ptr<juce::TextEditor> nameField;   // shown only while naming a preset to save
     void startNaming();
     void endNaming (bool save);
@@ -215,6 +230,7 @@ private:
     HyaloProcessor& proc;
     juce::Component content;
     HeaderBar header;
+    juce::ValueTree searchUndo;
     GlassView glass;
     BodyPanel body;
     Module rail, spindle, barrels, ark, casing;

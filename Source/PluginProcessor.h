@@ -52,6 +52,10 @@ public:
     static std::vector<UserPreset>& userPresets();
     static void rescanUserPresets();
     bool saveUserPreset (const juce::String& name);
+    static juce::StringArray& favourites();
+    juce::String favouriteKey (int program);
+    bool isFavourite (int program);
+    void toggleFavourite (int program);
     juce::String currentDisplayName();
     int thrown = 0;            // > 0: the sound is the n-th throw, not yet saved
     int throwCount = 0;
@@ -98,6 +102,7 @@ public:
     void randomiseParams (const juce::StringArray& ids, float dist, bool tonal);
     void recallThrow (int index);
     void randomiseSection (const juce::StringArray& ids, const char* switchId);
+    void loadSectionFrom (int program, const juce::StringArray& ids);
     std::vector<Throw> history;
     int historyPos = -1;
     struct Measure { float rms = 0.0f, roughness = 0.0f; };
@@ -135,6 +140,7 @@ private:
     int varIdx[2] = { 0, 0 };
     int curState = 0;
     juce::Random rng { 1821 };   // fixed seed: the same performance gives the same render
+    juce::Random throwRng { juce::Random::getSystemRandom().nextInt64() };   // throws and dice differ every time
     void parameterChanged (const juce::String&, float) override { triggerAsyncUpdate(); }
     void handleAsyncUpdate() override { setArkText (getArkText()); }
 

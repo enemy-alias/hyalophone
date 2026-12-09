@@ -1501,6 +1501,18 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
         g.setColour (gk::mid ()); g.drawVerticalLine ((int) (x0 + cw * 8.0f), pinTop - 4.0f, pinTop + pinCell * 8.0f + 4.0f);
         label (g, dice ? ("Dice " + String (proc.uiDice.load())) : String ("Barrel A"), { x0, pinTop + pinCell * 8.0f + 4.0f, 80.0f, 11.0f }, Justification::centredLeft, gk::mid (), sans (8.5f));
         label (g, "Barrel B", { x0 + cw * 8.0f + 4.0f, pinTop + pinCell * 8.0f + 4.0f, 60.0f, 11.0f }, Justification::centredLeft, gk::mid (), sans (8.5f));
+        if (dice)
+        {
+            // two dice: the chance of each sum 2 to 12 is (6 - |s - 7|) / 36, the Wuerfelspiel's table
+            // read most often at its middle column; the last throw is lit
+            const float bx1 = x1, bx0 = x1 - 66.0f, by = pinTop + pinCell * 8.0f + 15.0f;
+            for (int sum = 2; sum <= 12; ++sum)
+            {
+                const float hgt = 12.0f * (float) (6 - std::abs (sum - 7)) / 6.0f, x = bx0 + (bx1 - bx0) * (float) (sum - 2) / 10.0f;
+                g.setColour (sum == proc.uiDice.load() ? acc() : gk::ink ().withAlpha (0.6f));
+                g.fillRect (Rectangle<float> (x - 1.5f, by - hgt, 3.0f, hgt));
+            }
+        }
         if (on) label (g, "Step " + String::charToString ((juce_wchar) (state < 8 ? 'A' : 'B')) + String (state % 8 + 1) + ", overtone " + String (proc.uiSwell.load()),
                        { x1 - 120.0f, 0.0f, 120.0f, 11.0f }, Justification::centredRight, gk::mid (), sans (8.5f));
     };

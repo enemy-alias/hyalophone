@@ -143,6 +143,7 @@ namespace mech
                 {
                     for (int v = 0; v < 4; ++v) syl[pos + k].degree[v] = col.v[(vp * 4 + v) * col.syllables + (int) k];
                     syl[pos + k].minims = std::abs (col.r[rp * col.syllables + (int) k]);
+                    syl[pos + k].pinax = pinax; syl[pos + k].column = (int) n;
                 }
                 pos += n;
             }

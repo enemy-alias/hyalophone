@@ -32,6 +32,7 @@ namespace mech
         // set from Kircher's tables when the Ark uses them: length in minims and the four voices' scale degrees
         float minims = 0.0f;
         int degree[4] = { 0, 0, 0, 0 };
+        int pinax = -1, column = 0;   // Pinax I or II (0, 1) and the column's syllable count
     };
     // Kircher, Syntagma I, Pinax I and II: a setting for each word (by syllables and its penult) from the
     // tables, the voice and rhythm permutations chosen by the random source

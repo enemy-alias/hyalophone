@@ -92,6 +92,7 @@ namespace hy
         bool isChoice() const;
         void mouseDown (const juce::MouseEvent&) override;
         void mouseDoubleClick (const juce::MouseEvent&) override;
+        void paintOverChildren (juce::Graphics&) override;
         const juce::String& getParamId() const { return paramId; }
         void showMenu();
         void typeValue();
@@ -182,6 +183,7 @@ private:
     juce::Rectangle<float> tileArea, chladniArea;
     int dragging = 0;   // 1 tiles, 2 chladni, 10 + k the layer bar under body k
     juce::Rectangle<float> layerBar (int k) const;
+    float sandLevel = 0.0f;
     void updateFigure();
     juce::String figureKey, figureText;
     int figureMat = 0;
@@ -244,6 +246,8 @@ public:
     void setMaster (int x);
     std::function<void (int)> onPage;
     std::function<void()> onUndo, onRedo;
+    std::function<void (bool)> onCompact;
+    bool compact = false;
     std::function<bool()> canUndo, canRedo;
     int page = 0;
 private:
@@ -291,6 +295,7 @@ private:
     std::vector<Module*> allModules();
     float time = 0.0f;
     // Undo and redo: the whole set of settings as it stood after each thing you did
+    juce::Label helpLine;   // what the setting under the pointer does
     std::vector<std::vector<float>> history;
     int histPos = -1;
     bool touched = false;

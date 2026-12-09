@@ -95,6 +95,26 @@ public:
     juce::ValueTree abStore[2];
     void selectSlot (int slot);
     void copyAtoB();
+    void morphAB (float t);
+    float morphPos = -1.0f;   // -1: not morphing
+    // Locked settings: left alone by throws, dice and morphs
+    juce::StringArray locked;
+    bool isLocked (const juce::String& id) const { return locked.contains (id); }
+    void toggleLock (const juce::String& id) { if (locked.contains (id)) locked.removeString (id); else locked.add (id); }
+    // Throw within a folder (0: any): the throw starts from one of that folder's presets
+    int throwFolder = 0;
+    static juce::StringArray folderNames();
+    juce::String latinName();
+    std::array<std::atomic<float>, 10> uiMod {};   // the mechanisms' present offsets, for the controls they move
+    std::atomic<float> uiLufs { -70.0f };          // short-term loudness (BS.1770, 3 s)
+    static juce::String sectionOf (const juce::String& id);
+private:
+    juce::AudioBuffer<float> exciteIn;
+    double kSr = 0.0;
+    std::array<double, 5> kb1 {}, kb2 {};
+    std::array<std::array<double, 4>, 2> kState {};
+    std::array<double, 2> kMs { 0.0, 0.0 };
+public:
 
     float param (const char* id) const { return apvts.getRawParameterValue (id)->load(); }
     float eff (const char* id) const;                 // the value as heard: zero when its section is switched off
@@ -206,7 +226,8 @@ private:
     void captureNote (int note, int source);
 public:
     juce::File writeCapturedMidi (double bars);
-    std::atomic<int> uiMeasure { 0 };
+    std::atomic<int> uiMeasure { 0 }, uiWurfelBar { -1 };
+    std::array<std::atomic<int>, 16> uiWurfel {};
     std::array<std::atomic<int>, 16> uiSource {};
 private:
     int voiceLimit() const;
@@ -234,6 +255,7 @@ public:
 private:
     std::array<double, 128> scalaHz {};
     std::atomic<bool> scalaOn { false };
+    juce::SpinLock scalaLock;
     juce::String scalaTitle;
 
     void renderVoices (juce::AudioBuffer<float>& buffer, int start, int end);

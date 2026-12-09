@@ -2,6 +2,7 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_audio_utils/juce_audio_utils.h>
+#include <juce_dsp/juce_dsp.h>
 #include <array>
 #include <atomic>
 #include <memory>
@@ -128,7 +129,7 @@ public:
     static const char* figureForState (int state);
 
 private:
-    struct Link { FAUSTFLOAT* zone; std::atomic<float>* value; int mod = -1; float lo = 0.0f, hi = 1.0f; std::atomic<float>* onFlag = nullptr; bool idleFollows = false; };
+    struct Link { FAUSTFLOAT* zone; std::atomic<float>* value; int mod = -1; float lo = 0.0f, hi = 1.0f; std::atomic<float>* onFlag = nullptr; bool idleFollows = false; float fade = 1.0f; };
 
     // modulation targets: the eight barrel rows, then vowel and swell ratio
     enum { mVowel = mech::numRows, mSwell, numMods };
@@ -175,12 +176,40 @@ private:
         int silentSamples = 0;
         bool retrig = false;
         int channel = 1;
+        FAUSTFLOAT* windZone = nullptr;
+        float eqDb = 0.0f;
         float mpeBend = 1.0f, mpePressure = -1.0f, mpeSlide = -1.0f;   // per-note MPE; negative: not set
     };
+    FAUSTFLOAT* dummyZone = nullptr;
     std::atomic<float>* rawPressure = nullptr;
     std::atomic<float>* rawMoisture = nullptr;
     juce::Array<int> physicalKeys;
     int voiceLimit() const;
+    // Bellows: the wind reservoir sags as more pipes speak and is refilled at each treadle stroke
+    float windNow = 1.0f;
+    // Sympathy: the glasses that are not played ring with those that are
+    static constexpr int numSym = 36;   // C3 to B5
+    struct Res { float a1 = 0, a2 = 0, y1 = 0, y2 = 0, g = 0; int note = 0; };
+    std::array<Res, numSym> sym;
+    void updateSympathy();
+    void renderSympathy (float* L, float* R, int n);
+    // Oversampling of the voices (2x), for less aliasing on high notes
+    std::unique_ptr<juce::dsp::Oversampling<float>> os;
+    int osFactor = 1, maxBlockSize = 512;
+    float* renderL = nullptr;
+    float* renderR = nullptr;
+    void initVoices (double rate);
+public:
+    // Scala tuning: a .scl scale (and optionally a .kbm keyboard map); when loaded it sets every key's frequency
+    bool loadScala (const juce::String& scl, const juce::String& kbm, juce::String& error);
+    void clearScala();
+    juce::String scalaName() const { return scalaOn.load() ? scalaTitle : juce::String(); }
+    double keyHz (int note) const;
+    juce::String sclText, kbmText;
+private:
+    std::array<double, 128> scalaHz {};
+    std::atomic<bool> scalaOn { false };
+    juce::String scalaTitle;
 
     void renderVoices (juce::AudioBuffer<float>& buffer, int start, int end);
     void handleMidi (const juce::MidiMessage& m);

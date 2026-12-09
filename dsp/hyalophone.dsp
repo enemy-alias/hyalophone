@@ -44,9 +44,18 @@ layBell   = matG(hslider("[8]Bell Layer", 0, 0, 1, 0.001)) : si.smoo;
 layMemb   = matG(hslider("[9]Membrane Layer", 0, 0, 1, 0.001)) : si.smoo;
 layRod    = matG(hslider("[10]Rod Layer", 0, 0, 1, 0.001)) : si.smoo;
 layTongue = matG(hslider("[11]Tongue Layer", 0, 0, 1, 0.001)) : si.smoo;
+// Shell: the bowl's modes from Rayleigh's thin-ring law, f(n) ~ n(n^2 - 1)/sqrt(n^2 + 1), n = 2, 3, ...
+shell     = matG(hslider("[12]Shell", 0, 0, 1, 0.001)) : si.smoo;
+// Water in the glass (the glass harp's way of tuning): it damps the glass and lowers its upper modes
+water     = matG(hslider("[13]Water", 0, 0, 1, 0.001)) : si.smoo;
+irreg     = matG(hslider("[14]Irregularity", 0, 0, 1, 0.001)) : si.smoo;
+warmup    = envG(hslider("[3]Warm-up", 0, 0, 1, 0.001)) : si.smoo;
+lift      = envG(hslider("[4]Lift", 0, 0, 1, 0.001)) : si.smoo;
 
 tunG(x)  = top(vgroup("[5]Tuning", x));
-temperament = tunG(nentry("[0]Temperament [style:menu{'Equal':0;'Kirnberger III':1;'Werckmeister III':2;'Meantone 1-4 comma':3}]", 1, 0, 3, 1));
+temperament = tunG(nentry("[0]Temperament [style:menu{'Equal':0;'Kirnberger III':1;'Werckmeister III':2;'Meantone 1-4 comma':3;'Vallotti':4;'Young':5;'Pythagorean':6}]", 1, 0, 6, 1));
+// 1: the host's key frequency is used as it comes (a Scala tuning computed by the plugin), no temperament added
+extTune  = tunG(hslider("[2]External Tuning", 0, 0, 1, 1));
 homeKey  = tunG(nentry("[1]Home Key [style:menu{'C':0;'C#':1;'D':2;'Eb':3;'E':4;'F':5;'F#':6;'G':7;'Ab':8;'A':9;'Bb':10;'B':11}]", 0, 0, 11, 1));
 
 drift    = clkG(hslider("[0]Clockwork Drift", 0.35, 0, 1, 0.001)) : si.smoo;
@@ -119,8 +128,9 @@ with {
 //============================================================================
 env = gate : si.smooth(ba.tau2pole(select2(gate > 0, rel*0.3, att*0.3)));
 
-pFast = pressRaw : lag(0.045);
-pSlow = pressRaw : lag(0.35);
+pressK = pressRaw*(1.0 + 0.18*irreg*keyHash(2)) : max(0.0) : min(1.0);
+pFast = pressK : lag(0.045);
+pSlow = pressK : lag(0.35);
 mFast = moistRaw : lag(0.045);
 mSlow = moistRaw : lag(0.35);
 moist = mFast;
@@ -177,11 +187,25 @@ tEq = par(i, 12, 0.0);
 tK3 = 10.26, 0.49, 3.42, 4.40, -3.42, 8.31, 0.49, 6.84, 2.44, 0.0, 6.35, -1.47;
 tW3 = 11.73, 1.96, 3.91, 5.87, 1.96, 9.78, 0.0, 7.82, 3.91, 0.0, 7.82, 3.91;
 tMT = 10.26, -13.69, 3.42, -20.53, -3.42, -27.37, -10.26, 6.84, -17.11, 0.0, -23.95, -6.84;
+// Vallotti (F-C-G-D-A-E-B narrowed 1/6 Pythagorean comma), Young II (C-G-D-A-E-B-F# narrowed 1/6 PC),
+// Pythagorean (pure fifths, the wolf between G# and Eb); derived from the fifths, A at 0
+tVa = 5.87, 0.0, 1.96, 3.91, -1.96, 7.82, -1.96, 3.91, 1.96, 0.0, 5.87, -3.91;
+tYo = 5.87, -3.91, 1.96, 0.0, -1.96, 3.91, -5.87, 3.91, -1.96, 0.0, 1.96, -3.91;
+tPy = -5.87, 7.82, -1.96, -11.73, 1.96, -7.82, 5.87, -3.91, 9.78, 0.0, -9.78, 3.91;
 noteNum = 69.0 + 12.0*log(max(freq, 1.0)/440.0)/log(2.0);
 pc = int(fmod(floor(noteNum + 0.5) - homeKey + 1200.0, 12.0));
-cents = (tEq : ba.selectn(12, pc)), (tK3 : ba.selectn(12, pc)), (tW3 : ba.selectn(12, pc)), (tMT : ba.selectn(12, pc)) : ba.selectn(4, int(temperament));
+cents = ((tEq : ba.selectn(12, pc)), (tK3 : ba.selectn(12, pc)), (tW3 : ba.selectn(12, pc)), (tMT : ba.selectn(12, pc)),
+         (tVa : ba.selectn(12, pc)), (tYo : ba.selectn(12, pc)), (tPy : ba.selectn(12, pc)) : ba.selectn(7, int(temperament))) * (extTune < 0.5);
 fT = freq*pow(2.0, cents/1200.0);
-f0 = fT*(1.0 - slipDepth*slipEnv);
+// Each glass its own (Irregularity): a fixed offset per key in pitch and in how it takes the finger
+keyHash(k) = ma.frac(sin(floor(noteNum + 0.5)*12.9898 + k*78.233)*43758.5453)*2.0 - 1.0;
+irrDetune = 1.0 + irreg*0.0025*keyHash(1);
+// Warm-up: friction heats the glass while it is played and its pitch sinks a little (up to 8 cents)
+warmth  = (gate > 0.5) : si.smooth(ba.tau2pole(25.0));
+warmF   = 1.0 - warmup*warmth*0.0046;
+// Water: a sloshing column of water in the glass sways its pitch slightly
+sloshF  = 1.0 + water*0.0012*os.osc(1.4 + 0.5*vh1);
+f0 = fT*irrDetune*warmF*sloshF*(1.0 - slipDepth*slipEnv);
 
 //============================================================================
 // 1. NONLINEAR STICK-SLIP FRICTION EXCITER
@@ -218,9 +242,16 @@ glassB    = thick*(0.15 + 0.85*pFast)*0.0012;
 gH(n)     = (n + 1)*sqrt(1.0 + glassB*((n + 1)*(n + 1) - 1));
 // Chladni (1787): f ~ (m + 2n)^p; blended in from the harmonic glass, fundamental fixed
 gC(n)     = pow((n + 2)/2.0, chExp);
-gRatio(i) = (1.0 - chladni)*gH(int(i/2)) + chladni*gC(int(i/2)) + (i % 2)*(0.6 + 0.8*int(i/2))*(1.0 + 2.0*drift)/max(f0, 20.0);
+ringLaw(k) = k*(k*k - 1.0)/sqrt(k*k + 1.0);
+gR(n)     = ringLaw(n + 2.0)/ringLaw(2.0);
+waterF(n) = 1.0 - water*0.035*n/(1.0 + 0.2*n);   // added mass lowers the upper modes; the fundamental is the key
+// with Shell and Water at 0 the original expression is used exactly, so earlier sounds are unchanged
+gOld(i)   = (1.0 - chladni)*gH(int(i/2)) + chladni*gC(int(i/2)) + (i % 2)*(0.6 + 0.8*int(i/2))*(1.0 + 2.0*drift)/max(f0, 20.0);
+gNew(i)   = ((1.0 - chladni)*((1.0 - shell)*gH(int(i/2)) + shell*gR(int(i/2))) + chladni*gC(int(i/2)))*waterF(int(i/2))
+          + (i % 2)*(0.6 + 0.8*int(i/2))*(1.0 + 2.0*drift)/max(f0, 20.0);
+gRatio(i) = select2((shell > 0.0001) | (water > 0.0001), gOld(i), gNew(i));
 gAmp(i)   = 0.7/pow(int(i/2) + 1, 0.45);
-gT60(i)   = (1.0 + 9.0*reso*reso)/(1.0 + 0.18*int(i/2));
+gT60(i)   = select2(water > 0.0001, (1.0 + 9.0*reso*reso)/(1.0 + 0.18*int(i/2)), (1.0 + 9.0*reso*reso)/(1.0 + 0.18*int(i/2))*(1.0 - 0.65*water));
 glassAP   = 0.0 - thick*(0.15 + 0.6*pFast);
 glass(x)  = 0.7*modalFM(12, gRatio, gAmp, gT60, fmDepth, f0, x)
           + 0.45*dwg(f0, 4, glassAP, 1.5 + 6.0*reso*reso, 0.12, x);
@@ -348,7 +379,9 @@ jackLvl  = stpG(hslider("[1]Jack Level", 0, 0, 1, 0.001)) : si.smoo;
 pluckPos = stpG(hslider("[2]Pluck Position", 0.13, 0.04, 0.5, 0.001));
 quill    = stpG(hslider("[3]Quill Hardness", 0.6, 0, 1, 0.001));
 buffStop = stpG(hslider("[4]Buff Stop", 0, 0, 1, 0.001)) : si.smoo;
-choirs   = stpG(hslider("[5]Choirs", 1, 0, 2, 0.001)) : si.smoo;
+choirs   = stpG(hslider("[5]Choirs", 1, 0, 3, 0.001)) : si.smoo;
+// Lute stop: the jacks pluck close to the nut, thin and nasal
+luteStop = stpG(hslider("[27]Lute Stop", 0, 0, 1, 1)) : si.smoo;
 combLvl  = stpG(hslider("[6]Comb Level", 0, 0, 1, 0.001)) : si.smoo;
 tineHard = stpG(hslider("[7]Tine Hardness", 0.5, 0, 1, 0.001));
 tineDec  = stpG(hslider("[8]Tine Decay [unit:s]", 3, 0.3, 10, 0.01));
@@ -361,6 +394,12 @@ actLvl   = stpG(hslider("[14]Action Level", 0, 0, 1, 0.001)) : si.smoo;
 actType  = stpG(hslider("[15]Action", 0, 0, 4, 1));
 actVar   = stpG(hslider("[16]Action Variation", 0.5, 0, 1, 0.001));
 trumpetL = stpG(hslider("[17]Trumpet", 0, 0, 1, 0.001)) : si.smoo;
+// Speech: how slowly the pipes speak and fall silent (0: as voiced)
+pipeSpeech = stpG(hslider("[28]Pipe Speech", 0, 0, 1, 0.001));
+// The reed rank: trumpet, clarinet (cylindrical bore, odd partials) or oboe (conical bore, all partials, nasal formants)
+reedStop = stpG(hslider("[29]Reed Stop", 0, 0, 2, 1));
+// Wind from the bellows, set by the plugin: 1 full, lower as the reservoir sags
+windP    = 1.0 - (1.0 - stpG(hslider("[30]Wind", 1, 0.7, 1.1, 0.0001)) : si.smoo);
 
 keyDown = gate > gate';            // one-sample trigger at note-on
 keyUp   = gate < gate';            // and at note-off
@@ -379,9 +418,10 @@ held(i, trig) = no.noises(16, i) : ba.sAndH(trig);
 // by a quill at a point along the string. The loop carries the string's stiffness (two all-pass
 // sections) and its losses; the buff stop presses felt on the strings. Both strings drive a soundboard
 // with its own resonances; the damper cloth falls on them when the key rises.
-jacks = (str(fT, 1.0) + str(fB, 0.0)*min(1.0, choirs) + dampN) : sbd : *(0.55*jackLvl*(0.6 + 0.4*gain))
+// Choirs: 1 x 8 ft, 2 x 8 ft, 8 ft and 4 ft, or both 8 ft choirs and the 4 ft coupled (3)
+jacks = (str(fT, 1.0) + str(fB, 0.0)*min(1.0, choirs) + str(fT*2.0, 0.5)*(choirs > 2.5) + dampN) : sbd : *(0.55*jackLvl*(0.6 + 0.4*gain))
 with {
-  fB    = select2(choirs > 1.5, fT*1.0019, fT*2.0);
+  fB    = select2((choirs > 1.5) & (choirs < 2.5), fT*1.0019, fT*2.0);
   b     = 0.12 + 0.72*buffStop;
   ap    = -0.12 - 0.1*(1.0 - buffStop);                 // string stiffness
   t60   = select2(gate > 0, 0.16, (2.5 + 7.5*(1.0 - buffStop))*sqrt(220.0/max(fT, 40.0))) : lag(0.012);
@@ -395,7 +435,8 @@ with {
     lf  = _ <: (_ + _')*0.5 : fi.tf1(1.0 - b, 0.0, 0.0 - b) : fi.tf1(ap, 1.0, ap) : fi.tf1(ap, 1.0, ap);
   };
   // the quill: it bends the string, slips off with a snap; the comb sets the pluck point
-  exc(f, side) = (pull + snap) <: _, (_ : de.fdelay(4096, clip(1.0, 4090.0, ma.SR/max(f, 20.0)*(pluckPos + 0.03*side)))) : -
+  pp(side) = (pluckPos + 0.03*side)*(1.0 - luteStop) + 0.035*luteStop;
+  exc(f, side) = (pull + snap) <: _, (_ : de.fdelay(4096, clip(1.0, 4090.0, ma.SR/max(f, 20.0)*pp(side)))) : -
   with {
     pull = burst(0.0004, 0.001 + 0.004*(1.0 - quill))*(0.75 + 0.25*no.noise) : fi.lowpass(1, 600.0 + 9000.0*quill);
     snap = burst(0.00003, 0.0004)*no.noise : fi.highpass(2, 3000.0) : *(0.35*quill);
@@ -467,16 +508,22 @@ with {
   isBass = fT < 130.81;
   level  = max(pipeLvl, pedalAmt*isBass);
   wReg(r) = max(0.0, 1.0 - abs(pipeReg - r)) + (r == 0)*pedalAmt*isBass;
-  ft(r)   = fT*ba.take(r + 1, (0.5, 1.0, 2.0));
+  windOn  = windP < 0.9999;   // the bellows only act when the wind is short; at full wind the pipes are as voiced
+  ft(r)   = select2(windOn, fT*ba.take(r + 1, (0.5, 1.0, 2.0)), fT*ba.take(r + 1, (0.5, 1.0, 2.0))*(1.0 + 0.04*(windP - 1.0)));   // pipes flatten as the wind falls
   part(f, k, a) = os.osc(f*k)*a*(f*k < 0.45*ma.SR);
   stopped(f) = part(f, 1, 1.0) + part(f, 3, 0.2) + part(f, 5, 0.07);
   open(f)    = part(f, 1, 1.0) + part(f, 2, 0.5) + part(f, 3, 0.32) + part(f, 4, 0.2) + part(f, 5, 0.12) + part(f, 6, 0.08);
   reg(r)  = wReg(r)*(stopped(ft(r))*(1.0 - pipeFlue) + open(ft(r))*pipeFlue*0.7);
-  wind    = gate : si.smooth(ba.tau2pole(select2(gate > 0, 0.05, 0.02 + 0.04*(1.0 - pipeFlue))));
+  wind0   = gate : si.smooth(ba.tau2pole(select2(gate > 0, 0.05 + 1.0*pipeSpeech, 0.02 + 0.04*(1.0 - pipeFlue) + 1.5*pipeSpeech)));
+  wind    = select2(windOn, wind0, wind0*windP);
   chiff   = burst(0.002, 0.04)*no.noise : fi.resonbp(min(2.0*fT*(1.0 + pipeFlue), 0.4*ma.SR), 5.0, 1.0) : *(7.0*chiffAmt);
   breathN = no.noise : fi.lowpass(2, 2500.0) : *(0.12*chiffAmt*wind);
   tongue  = os.sawtooth(fT) : fi.lowpass(2, min(1800.0 + 5000.0*gain, 0.4*ma.SR));
-  trumpet = (tongue*0.4 + (tongue : fi.resonbp(1200.0, 3.0, 1.0))*0.8 + (tongue : fi.resonbp(2600.0, 4.0, 1.0))*0.3) * wind * trumpetL * 1.4;
+  trump   = tongue*0.4 + (tongue : fi.resonbp(1200.0, 3.0, 1.0))*0.8 + (tongue : fi.resonbp(2600.0, 4.0, 1.0))*0.3;
+  oddP(k) = os.osc(fT*(2*k + 1))*(1.0/(2*k + 1))*(fT*(2*k + 1) < 0.45*ma.SR);
+  clar    = sum(k, 6, oddP(k)) : fi.lowpass(2, min(1500.0 + 3500.0*gain, 0.4*ma.SR)) : *(1.1);
+  oboe    = (tongue : fi.resonbp(1100.0, 4.0, 1.0))*0.9 + (tongue : fi.resonbp(2900.0, 5.0, 1.0))*0.45 + tongue*0.15;
+  trumpet = (trump, clar, oboe : ba.selectn(3, int(reedStop))) * wind * trumpetL * 1.4;
 };
 
 //----------------------------------------------------------------------------
@@ -526,7 +573,10 @@ place(w, d, x) = x <: (*(sqrt(1.0 - p)), *(sqrt(p))) : (far(d), far(d))
 with { p = 0.5 + 0.6*w*(vh1*2.0 - 1.0); };
 widen(w, d) = _, _ <: ((+ : *(0.5)), (- : *(w))) <: (+, -) : (far(d), far(d));
 
-stopsLR = place(jackW, jackD, jacks), place(combW, combD, comb), place(pipeW, pipeD, pipes), place(0.5, 0.0, action)
+// Lift: as the wet finger leaves the turning rim, a short squeal near the bowl's second mode
+liftTrig = (gate < 0.5) & (gate' >= 0.5);
+squeal = no.noise : fi.resonbp(min(fT*2.6, 0.4*ma.SR), 14.0, 1.0) : *(liftTrig : en.ar(0.003, 0.09)) : *(1.6*lift*glassLvl);
+stopsLR = place(jackW, jackD, jacks), place(combW, combD, comb), place(pipeW, pipeD, pipes), place(0.5, 0.0, action), place(glassW, glassD, squeal)
         :> _, _;
 
 voice = (((exciter : ((_ <: (bodyNet, _)), _) : mixer) ~ fbPath) : (!, *(glassLvl), *(glassLvl)) : widen(glassW, glassD)),

@@ -323,6 +323,10 @@ namespace hy
         if (id == "dronewidth" && v ("dronefifth") < 0.5f) return "Fifth off";
         if (id == "chance" && v ("seqmode") > 0.5f) return "Barrels mode only";
         if (id == "latch" && v ("figures") < 0.5f) return "Figures off";
+        if ((id == "reedstop") && off ("trumpet")) return "Reed at 0";
+        if ((id == "pipespeech" || id == "bellows") && off ("pipelvl") && off ("trumpet")) return "Pipes at 0";
+        if (id == "lute" && off ("jacklvl")) return "Level at 0";
+        if ((id == "shell" || id == "water") && v ("morph") > 0.98f && off ("laybell")) return "Bell only";
         if ((id == "strict" || id == "florid" || id == "syllable" || id == "sing") && off ("arkdepth")) return "Depth at 0";
         if ((id == "keeproom" || id == "keepstops" || id == "keeptuning") && off ("searchdist")) return "Reach at 0";
         return {};
@@ -362,12 +366,14 @@ namespace hy
             else if (paramId == "janinst") { static const char* ji[5] = { "Split across keys", "Bass drum", "Cymbal", "Triangle", "Cannon" }; v = ji[jlimit (0, 4, roundToInt (x))]; }
             else if (paramId == "idle") v = x < 0.5f ? "Sounding" : "Silent";
             else if (paramId == "voices") { static const char* vn[5] = { "4", "6", "8", "12", "16" }; v = vn[jlimit (0, 4, roundToInt (x))]; }
-            else if (paramId == "mpe" || paramId == "latch") v = x > 0.5f ? "On" : "Off";
+            else if (paramId == "mpe" || paramId == "latch" || paramId == "lute") v = x > 0.5f ? "On" : "Off";
+            else if (paramId == "reedstop") { static const char* rs[3] = { "Trumpet", "Clarinet", "Oboe" }; v = rs[jlimit (0, 2, roundToInt (x))]; }
             else if (paramId == "keeproom" || paramId == "keepstops" || paramId == "keeptuning") v = x > 0.5f ? "Fixed" : "Thrown";
             else if (paramId == "florid") v = x < 0.5f ? "Simple" : "Florid";
             else if (paramId == "echotype") { static const char* et[4] = { "Plain", "St Paul's", "Simonetta", "Gol Gumbaz" }; v = et[jlimit (0, 3, roundToInt (x))]; }
             else if (paramId == "acttype") { static const char* at[5] = { "Ruckers", "Silbermann", "Swiss comb", "Franklin", "Componium" }; v = at[jlimit (0, 4, roundToInt (x))]; }
-            else if (paramId == "choirs") v = x < 0.5f ? "1 " + String (CharPointer_UTF8 ("\xc3\x97")) + " 8 ft" : x < 1.5f ? "2 " + String (CharPointer_UTF8 ("\xc3\x97")) + " 8 ft" : String ("8 ft and 4 ft");
+            else if (paramId == "choirs") v = x < 0.5f ? "1 " + String (CharPointer_UTF8 ("\xc3\x97")) + " 8 ft" : x < 1.5f ? "2 " + String (CharPointer_UTF8 ("\xc3\x97")) + " 8 ft"
+                                                : x < 2.5f ? String ("8 ft and 4 ft") : "2 " + String (CharPointer_UTF8 ("\xc3\x97")) + " 8 ft, 4 ft";
             else if (paramId == "figures" || paramId == "sing" || paramId == "freeze" ) v = x > 0.5f ? "On" : "Off";
             else if (paramId == "trim") v = String (x, 1) + " dB";
             else if (paramId == "grainms") v = String (roundToInt (x)) + " ms";
@@ -723,7 +729,8 @@ BodyPanel::BodyPanel (HyaloProcessor& p)
     addAndMakeVisible (material);
     material.setStacked (true);
     for (auto [id, l] : { std::pair<const char*, const char*> { "chladni", "Chladni" }, { "chexp", "Exponent" },
-                          { "thickness", "Thickness" }, { "stiffness", "Stiffness" }, { "vowel", "Vowel" } })
+                          { "thickness", "Thickness" }, { "stiffness", "Stiffness" }, { "vowel", "Vowel" },
+                          { "shell", "Shell" }, { "water", "Water" } })
     {
         rows.push_back (std::make_unique<Row> (p.apvts, id, l));
         rows.back()->setStacked (true);
@@ -812,10 +819,11 @@ void BodyPanel::resized()
     tileArea = r.removeFromTop (102).toFloat();
     material.setBounds (r.removeFromTop (32));
     r.removeFromTop (6);
-    auto lower = r.removeFromTop (5 * 32);
+    const int rowPitch = jmin (32, r.getHeight() / jmax (1, (int) rows.size()));
+    auto lower = r.removeFromTop ((int) rows.size() * rowPitch);
     chladniArea = lower.removeFromLeft (140).withHeight (132).toFloat();
     lower.removeFromLeft (14);
-    for (auto& row : rows) row->setBounds (lower.removeFromTop (32));
+    for (auto& row : rows) row->setBounds (lower.removeFromTop (rowPitch));
 }
 
 // the layer bar of body k: the level at which that body sounds whatever the Class setting
@@ -1186,6 +1194,30 @@ void HeaderBar::endNaming (bool save)
     });
 }
 
+// Scala files: the scale, then (if asked) its keyboard map
+void HeaderBar::chooseScala (bool withMap)
+{
+    chooser = std::make_unique<FileChooser> ("Scala scale", File(), "*.scl");
+    chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles,
+        [sp = SafePointer<HeaderBar> (this), withMap] (const FileChooser& fc)
+        {
+            if (! sp || fc.getResult() == File()) return;
+            const auto scl = fc.getResult().loadFileAsString();
+            auto finish = [sp, scl] (const String& kbm)
+            {
+                if (! sp) return;
+                String err;
+                if (! sp->proc.loadScala (scl, kbm, err))
+                    AlertWindow::showMessageBoxAsync (MessageBoxIconType::WarningIcon, "Scala", err);
+                sp->repaint();
+            };
+            if (! withMap) { finish ({}); return; }
+            sp->chooser = std::make_unique<FileChooser> ("Keyboard map", fc.getResult().getParentDirectory(), "*.kbm");
+            sp->chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles,
+                [finish] (const FileChooser& f2) { if (f2.getResult() != File()) finish (f2.getResult().loadFileAsString()); });
+        });
+}
+
 // the presets whose name or folder holds every word of the query
 void HeaderBar::showFound (const String& query)
 {
@@ -1311,9 +1343,10 @@ void HeaderBar::paint (Graphics& g)
     }
     drawInset (g, tuningBox.toFloat());
     static const char* keys[12] = { "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" };
-    static const char* temps[4] = { "Equal", "Kirnberger III", "Werckmeister III", "Meantone 1/4" };
+    static const char* temps[7] = { "Equal", "Kirnberger III", "Werckmeister III", "Meantone 1/4", "Vallotti", "Young", "Pythagorean" };
     const int t = roundToInt (proc.param ("temper")), k = roundToInt (proc.param ("homekey"));
-    label (g, String (temps[jlimit (0, 3, t)]) + (t == 0 ? String() : ", on " + String (keys[jlimit (0, 11, k)])),
+    const auto scala = proc.scalaName();
+    label (g, scala.isNotEmpty() ? scala : String (temps[jlimit (0, 6, t)]) + (t == 0 ? String() : ", on " + String (keys[jlimit (0, 11, k)])),
            tuningBox.toFloat().reduced (10, 0), Justification::centredLeft, col::text, sans (11.0f));
 
     drawInset (g, abBox.toFloat());
@@ -1356,12 +1389,24 @@ void HeaderBar::mouseDown (const MouseEvent& e)
     const int n = proc.getNumPrograms();
     if (pos.x < pageBox.getX() - 8)
     {
-        PopupMenu m;
-        for (int i = 0; i < schemeCount(); ++i) m.addItem (i + 1, schemeName (i));
+        // the player's own settings: colours, how many voices, MPE, oversampling
+        PopupMenu m, colours, voicesMenu;
+        for (int i = 0; i < schemeCount(); ++i) colours.addItem (i + 1, schemeName (i));
+        static const int vn[5] = { 4, 6, 8, 12, 16 };
+        const int vNow = roundToInt (proc.param ("voices"));
+        for (int i = 0; i < 5; ++i) voicesMenu.addItem (101 + i, String (vn[i]), true, i == vNow);
+        m.addSubMenu ("Colours", colours);
+        m.addSubMenu ("Voices", voicesMenu);
+        m.addItem (201, "MPE", true, proc.param ("mpe") > 0.5f);
+        m.addItem (301, "Oversampling 2" + String (CharPointer_UTF8 ("\xc3\x97")), true, proc.param ("oversample") > 0.5f);
         m.showMenuAsync (PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (Rectangle<int> (16, 10, 120, 28))),
             [sp = SafePointer<HeaderBar> (this)] (int r)
             {
                 if (! sp || r <= 0) return;
+                auto toggle = [sp] (const char* id) { if (auto* p = sp->proc.apvts.getParameter (id)) { p->beginChangeGesture(); p->setValueNotifyingHost (p->getValue() > 0.5f ? 0.0f : 1.0f); p->endChangeGesture(); } };
+                if (r >= 101 && r <= 105) { if (auto* p = sp->proc.apvts.getParameter ("voices")) { p->beginChangeGesture(); p->setValueNotifyingHost (p->convertTo0to1 ((float) (r - 101))); p->endChangeGesture(); } return; }
+                if (r == 201) { toggle ("mpe"); return; }
+                if (r == 301) { toggle ("oversample"); return; }
                 applyScheme (r - 1);
                 if (HyaloProcessor::userPresetDir().createDirectory())
                     HyaloProcessor::userPresetDir().getChildFile ("Scheme.txt").replaceWithText (String (r - 1));
@@ -1423,19 +1468,27 @@ void HeaderBar::mouseDown (const MouseEvent& e)
     else if (tuningBox.contains (pos))
     {
         PopupMenu m, keys;
-        static const char* temps[4] = { "Equal", "Kirnberger III (1779)", "Werckmeister III (1691)", "Quarter-comma meantone" };
+        static const char* temps[7] = { "Equal", "Kirnberger III", "Werckmeister III", "Quarter-comma meantone", "Vallotti", "Young", "Pythagorean" };
         static const char* kn[12] = { "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" };
         const int t = roundToInt (proc.param ("temper")), k = roundToInt (proc.param ("homekey"));
-        for (int i = 0; i < 4; ++i) m.addItem (1 + i, temps[i], true, i == t);
+        const bool scala = proc.scalaName().isNotEmpty();
+        for (int i = 0; i < 7; ++i) m.addItem (1 + i, temps[i], true, ! scala && i == t);
         for (int i = 0; i < 12; ++i) keys.addItem (100 + i, kn[i], true, i == k);
         m.addSeparator();
-        m.addSubMenu ("Home key", keys);
+        m.addSubMenu ("Home key", keys, ! scala);
+        m.addSeparator();
+        m.addItem (200, "Load Scala scale");
+        m.addItem (201, "Load Scala scale and keyboard map");
+        m.addItem (202, "Clear Scala tuning", scala);
         m.showMenuAsync (PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (tuningBox)),
             [sp = SafePointer<HeaderBar> (this)] (int r)
             {
                 if (! sp || r <= 0) return;
                 auto set = [&] (const char* id, float v) { if (auto* p = sp->proc.apvts.getParameter (id)) p->setValueNotifyingHost (p->convertTo0to1 (v)); };
-                if (r >= 100) set ("homekey", (float) (r - 100)); else set ("temper", (float) (r - 1));
+                if (r == 200 || r == 201) { sp->chooseScala (r == 201); return; }
+                if (r == 202) { sp->proc.clearScala(); sp->repaint(); return; }
+                if (r >= 100) set ("homekey", (float) (r - 100));
+                else { sp->proc.clearScala(); set ("temper", (float) (r - 1)); }
                 sp->repaint();
             });
     }
@@ -1479,12 +1532,14 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
 
     auto& apvts = p.apvts;
     for (auto [id, l] : { std::pair<const char*, const char*> { "pressure", "Pressure" }, { "moisture", "Moisture" }, { "grit", "Grit" },
-                          { "bowspeed", "Speed" }, { "attack", "Attack" }, { "release", "Release" } })
+                          { "bowspeed", "Speed" }, { "attack", "Attack" }, { "release", "Release" },
+                          { "lift", "Lift" }, { "warmup", "Warm-up" } })
         rail.addRow (std::make_unique<Row> (apvts, id, l));
     for (auto [id, l] : { std::pair<const char*, const char*> { "resonance", "Resonance" }, { "drift", "Drift" }, { "driftrate", "Rate" },
-                          { "swell", "Overtone" }, { "overlvl", "Overtone level" }, { "third", "Tartini tone" }, { "treadle", "Treadle" } })
+                          { "swell", "Overtone" }, { "overlvl", "Overtone level" }, { "third", "Tartini tone" }, { "treadle", "Treadle" },
+                          { "bellows", "Bellows" }, { "irreg", "Irregularity" } })
         spindle.addRow (std::make_unique<Row> (apvts, id, l));
-    for (auto [id, l] : { std::pair<const char*, const char*> { "case", "Case" }, { "bray", "Bray" }, { "glasslvl", "Glass" }, { "level", "Level" }, { "voices", "Voices" }, { "mpe", "MPE" } })
+    for (auto [id, l] : { std::pair<const char*, const char*> { "case", "Case" }, { "bray", "Bray" }, { "glasslvl", "Glass" }, { "level", "Level" }, { "sympathy", "Sympathy" }, { "keyspread", "Spread" }, { "eqloud", "Equal loudness" } })
         casing.addRow (std::make_unique<Row> (apvts, id, l));
 
     using RowSpec = std::pair<const char*, const char*>;
@@ -1492,9 +1547,9 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
     {
         for (auto [id, l] : specs) m.addRow (std::make_unique<Row> (apvts, id, l));
     };
-    fill (jacks, { { "jacklvl", "Level" }, { "choirs", "Choirs" }, { "pluckpos", "Position" }, { "quill", "Quill" }, { "buff", "Buff stop" } });
+    fill (jacks, { { "jacklvl", "Level" }, { "choirs", "Choirs" }, { "pluckpos", "Position" }, { "quill", "Quill" }, { "buff", "Buff stop" }, { "lute", "Lute stop" } });
     fill (comb,  { { "comblvl", "Tines" }, { "combstyle", "Bells" }, { "tinehard", "Hardness" }, { "tinedecay", "Decay" } });
-    fill (pipes, { { "pipelvl", "Pipes" }, { "pipereg", "Register" }, { "pipeflue", "Flue" }, { "chiff", "Chiff" }, { "pedal", "Pedal 16ft" }, { "trumpet", "Trumpet" }, { "janissary", "Janissary" }, { "janinst", "Instrument" }, { "janmode", "Struck by" } });
+    fill (pipes, { { "pipelvl", "Pipes" }, { "pipereg", "Register" }, { "pipeflue", "Flue" }, { "chiff", "Chiff" }, { "pedal", "Pedal 16ft" }, { "pipespeech", "Speech" }, { "trumpet", "Reed" }, { "reedstop", "Reed stop" }, { "janissary", "Janissary" }, { "janinst", "Instrument" }, { "janmode", "Struck by" } });
     fill (noise, { { "acttype", "Action" }, { "actlvl", "Level" }, { "actvar", "Variation" }, { "bglvl", "Background" }, { "pedalnoise", "Pedal" } });
     fill (room,  { { "mwidth", "Width" }, { "mdepth", "Depth" }, { "space", "Space" }, { "revmix", "Mix" }, { "revdecay", "Decay" }, { "echotype", "Echo" }, { "echo", "Echo level" }, { "echodiv", "Echo sync" }, { "echotime", "Echo time" }, { "echowarp", "Echo warp" } });
     fill (sand,  { { "sand", "Level" }, { "grainms", "Grain size" }, { "density", "Density" }, { "scatter", "Scatter" }, { "gpitch", "Pitch" }, { "freeze", "Freeze" } });

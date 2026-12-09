@@ -252,6 +252,10 @@ private:
     void startNaming (bool search = false);
     void endNaming (bool save);
     bool searching = false;   // the field is finding a preset, not naming one
+    std::unique_ptr<juce::FileChooser> chooser;
+public:
+    void chooseScala (bool withMap);
+private:
     void showFound (const juce::String& query);
 };
 

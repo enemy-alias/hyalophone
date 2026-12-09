@@ -575,6 +575,10 @@ void HyaloProcessor::setCurrentProgram (int i)
 {
     if (! juce::isPositiveAndBelow (i, (int) presets().size()))
         return;
+    // Hosts (Logic among them) re-select the saved program number right after restoring a session.
+    // Applying the preset then would overwrite the restored settings, so that one call is skipped.
+    if (restoringState && i == currentProgram) { restoringState = false; return; }
+    restoringState = false;
     currentProgram = i;
     auto set = [this] (const char* id, float v)
     {
@@ -1021,6 +1025,7 @@ juce::AudioProcessorEditor* HyaloProcessor::createEditor()
 
 void HyaloProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
+    apvts.state.setProperty ("program", currentProgram, nullptr);
     if (auto xml = apvts.copyState().createXml())
         copyXmlToBinary (*xml, destData);
 }
@@ -1031,6 +1036,8 @@ void HyaloProcessor::setStateInformation (const void* data, int sizeInBytes)
         if (xml->hasTagName (apvts.state.getType()))
         {
             apvts.replaceState (juce::ValueTree::fromXml (*xml));
+            currentProgram = (int) apvts.state.getProperty ("program", 0);
+            restoringState = true;
             loadMechanismState();
         }
 }

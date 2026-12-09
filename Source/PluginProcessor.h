@@ -172,6 +172,7 @@ private:
     std::vector<float> voiceL, voiceR, fxInL, fxInR;
 
     int currentProgram = 0;
+    bool restoringState = false;
     uint64_t counter = 0;
     float bendRatio = 1.0f;
     bool sustainDown = false;

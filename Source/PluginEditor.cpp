@@ -1581,23 +1581,34 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
     };
     comb.drawGlyph = [this] (Graphics& g, Rectangle<float> r)
     {
-        // a music-box comb: tine length goes as 1/sqrt(frequency); sounding tines in Franklin's colours
-        const float hard = proc.param ("tinehard"), lvl = proc.param ("comblvl");
-        std::vector<int> notes;
-        for (size_t i = 0; i < HyaloProcessor::numVoices; ++i) if (proc.uiNote[i].load() >= 0) notes.push_back (proc.uiNote[i].load());
-        const int n0 = 48, count = 25;
-        const float w = (r.getWidth() - 32.0f) / (float) count;
-        g.setColour (gk::mid ()); g.fillRect (12.0f, 14.0f, r.getWidth() - 24.0f, 10.0f);
-        for (int k = 0; k < count; ++k)
+        // The comb as a maker cuts it: a steel tine's pitch goes as 1 / length^2 (a clamped-free bar),
+        // so each tine of a chromatic comb from C4 is the C4 tine's length times 2^(-k/24). Tines now
+        // sounding are lit. Below, the tine's partials 1 : 6.27 : 17.55 : 34.39 on a log scale.
+        const float x0 = 14.0f, x1 = r.getRight() - 14.0f, top = 12.0f, maxL = 78.0f;
+        const int n = 25;
+        g.setColour (gk::text ()); g.fillRect (Rectangle<float> (x0 - 4.0f, top - 6.0f, x1 - x0 + 8.0f, 6.0f));   // the bed
+        bool lit[25] = {};
+        for (size_t i = 0; i < HyaloProcessor::numVoices; ++i)
         {
-            const int note = n0 + k * 2;
-            const float len = 96.0f / std::sqrt (std::pow (2.0f, (float) (note - n0) / 12.0f)) - 6.0f;
-            const float x = 16.0f + w * (float) k + w * 0.5f;
-            bool sounding = false;
-            for (int nn : notes) if (std::abs (nn - note) <= 1) sounding = true;
-            const float wob = sounding ? 2.5f * std::sin (time * 30.0f + (float) k) : 0.0f;
-            g.setColour (sounding ? rimColour (note) : gk::ink ().withAlpha (0.35f + 0.5f * lvl));
-            g.drawLine (x, 24.0f, x + wob, 24.0f + len, 1.0f + 1.5f * hard);
+            const int nn = proc.uiNote[i].load() - 60;
+            if (nn >= 0 && nn < n) lit[nn] = true;
+        }
+        for (int k = 0; k < n; ++k)
+        {
+            const float x = x0 + (x1 - x0) * (float) k / (float) (n - 1);
+            const float len = maxL * std::pow (2.0f, -(float) k / 24.0f);
+            g.setColour (lit[k] ? acc() : gk::ink ().withAlpha (0.8f));
+            g.fillRect (Rectangle<float> (x - 1.5f, top, 3.0f, len));
+        }
+        static const float ratio[4] = { 1.0f, 6.267f, 17.547f, 34.386f };
+        const float base = 124.0f;
+        g.setColour (gk::faint ()); g.fillRect (Rectangle<float> (x0, base, x1 - x0, 1.0f));
+        for (int m = 0; m < 4; ++m)
+        {
+            const float x = x0 + (x1 - x0) * std::log (ratio[m]) / std::log (40.0f);
+            const float h = 18.0f / std::sqrt ((float) (m + 1)) * (m == 0 ? 1.0f : 0.4f + 0.6f * proc.param ("tinehard"));
+            g.setColour (gk::ink ()); g.fillRect (Rectangle<float> (x - 1.0f, base - h, 2.0f, h));
+            label (g, String (ratio[m], m == 0 ? 0 : 2), { x - 20.0f, base + 2.0f, 40.0f, 10.0f }, Justification::centred, gk::mid (), sans (8.5f));
         }
     };
     pipes.drawGlyph = [this] (Graphics& g, Rectangle<float> r)
@@ -1622,66 +1633,31 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
     };
     noise.drawGlyph = [this] (Graphics& g, Rectangle<float> r)
     {
-        // the mechanism of the chosen instrument, drawn plainly; its moving part follows the keys
-        const int type = jlimit (0, 4, roundToInt (proc.param ("acttype")));
-        static const char* names[5] = { "Ruckers harpsichord, Antwerp", "Silbermann tracker organ", "Swiss cylinder movement",
-                                        "Franklin's armonica, 1762", "Componium, Winkel 1821" };
-        float act = 0.0f;
-        for (size_t i = 0; i < HyaloProcessor::numVoices; ++i) if (proc.uiNote[i].load() >= 0) act = jmax (act, jlimit (0.0f, 1.0f, proc.uiLevel[i].load() * 6.0f));
-        const float lift = 8.0f * act, cx = r.getCentreX();
-        g.setColour (acc());
-        const PathStrokeType st (1.3f);
-        if (type == 0)
-        {   // key lever, jack standing on it, quill under the string, jack rail above
-            Path p; p.startNewSubPath (20, 96); p.lineTo (150, 96 - lift * 0.4f); g.strokePath (p, st);
-            g.drawRect (Rectangle<float> (118, 40 - lift, 12, 52), 1.2f);
-            g.drawLine (124, 52 - lift, 112, 46 - lift, 1.4f);
-            g.drawLine (60, 48, 200, 48, 1.0f);
-            g.setColour (gk::mid ()); g.fillRect (108.0f, 22.0f, 34.0f, 6.0f);
-            g.fillPath (circle ({ 90, 100 }, 3.0f));
+        // The mechanism's sounds as they happen after a key goes down (left) and comes up (right):
+        // each event at its time in milliseconds, its height the level, labelled with its pitch in Hz.
+        // The timings and pitches are those the model plays for each action.
+        struct Ev { float ms, hz, lvl; bool up; };
+        static const std::vector<Ev> acts[5] = {
+            { { 0, 4800, 0.25f, false }, { 4, 1150, 0.35f, false }, { 20, 210, 0.5f, false }, { 15, 420, 0.45f, true } },
+            { { 0, 760, 0.4f, false }, { 6, 640, 0.3f, false }, { 12, 115, 0.6f, false }, { 0, 260, 0.5f, true }, { 10, 1900, 0.15f, true } },
+            { { 0, 5200, 0.2f, false }, { 0, 7300, 0.12f, false }, { 9, 2300, 0.18f, false }, { 0, 6100, 0.1f, true } },
+            { { 0, 1200, 0.25f, false }, { 300, 2600, 0.25f, false } },
+            { { 0, 3400, 0.3f, false }, { 8, 1700, 0.25f, false }, { 0, 2900, 0.3f, true } } };
+        static const char* names[5] = { "Ruckers harpsichord, Antwerp", "Silbermann tracker organ", "Swiss cylinder movement", "Franklin's armonica", "Componium, Winkel" };
+        const int t = jlimit (0, 4, roundToInt (proc.param ("acttype")));
+        const float base = 96.0f, x0 = 14.0f, mid = r.getCentreX(), x1 = r.getRight() - 14.0f, span = t == 3 ? 320.0f : 30.0f;
+        g.setColour (gk::faint ()); g.fillRect (Rectangle<float> (x0, base, x1 - x0, 1.0f)); g.fillRect (Rectangle<float> (mid, 18.0f, 1.0f, base - 18.0f));
+        label (g, "Key down", { x0, 4.0f, 80.0f, 11.0f }, Justification::centredLeft, gk::mid (), sans (8.5f));
+        label (g, "Key up", { mid + 6.0f, 4.0f, 80.0f, 11.0f }, Justification::centredLeft, gk::mid (), sans (8.5f));
+        for (const auto& e : acts[t])
+        {
+            const float xa = e.up ? mid + 6.0f : x0 + 4.0f, xb = e.up ? x1 : mid - 6.0f;
+            const float x = xa + (xb - xa) * e.ms / span, h = 70.0f * e.lvl * (1.0f + proc.param ("actvar") * 0.0f);
+            g.setColour (acc()); g.fillRect (Rectangle<float> (x - 1.0f, base - h, 2.0f, h));
+            label (g, String ((int) e.hz), { x - 18.0f, base - h - 12.0f, 36.0f, 10.0f }, Justification::centred, gk::text (), sans (8.5f));
         }
-        else if (type == 1)
-        {   // key, tracker going up, pallet under the wind chest
-            g.drawLine (20, 100, 120, 100 - lift * 0.5f, 1.3f);
-            g.drawLine (112, 100 - lift * 0.5f, 112, 34, 1.0f);
-            g.drawRect (Rectangle<float> (60, 16, 120, 18), 1.2f);
-            g.drawLine (96, 34 + lift * 0.4f, 136, 34 + lift * 0.4f, 2.0f);
-            g.setColour (gk::mid ()); for (int k = 0; k < 5; ++k) g.drawLine (70.0f + k * 22.0f, 16, 70.0f + k * 22.0f, 6, 1.0f);
-        }
-        else if (type == 2)
-        {   // cylinder with pins, comb tines above it
-            g.drawEllipse (Rectangle<float> (40, 60, 140, 40), 1.2f);
-            Random rr (5);
-            for (int k = 0; k < 18; ++k) { const float a = rr.nextFloat() * 6.28f + time * 0.6f; if (std::sin (a) > 0) g.fillRect (110.0f + 66.0f * std::cos (a), 80.0f - 18.0f * std::sin (a), 2.0f, 2.0f); }
-            for (int k = 0; k < 14; ++k) g.drawLine (48.0f + k * 9.0f, 30, 48.0f + k * 9.0f, 56.0f + (k == 6 ? lift : 0.0f), 1.0f);
-            g.setColour (gk::mid ()); g.fillRect (44.0f, 24.0f, 130.0f, 6.0f);
-        }
-        else if (type == 3)
-        {   // a bowl on the spindle, a finger on the rim, a water drop
-            g.drawEllipse (Rectangle<float> (cx - 40, 40, 80, 40), 1.2f);
-            g.drawLine (20, 60, 200, 60, 1.0f);
-            g.drawLine (cx - 6, 18 + lift, cx, 40, 2.4f);
-            const float dropY = std::fmod (time * 40.0f, 60.0f);
-            g.fillEllipse (cx + 28, 10 + dropY, 3.0f, 4.0f);
-        }
-        else
-        {   // two gears meshing, a lever
-            auto gear = [&g] (Point<float> c, float rad, int teeth, float rot)
-            {
-                Path p;
-                for (int k = 0; k <= teeth * 2; ++k)
-                {
-                    const float a = rot + (float) k / (float) (teeth * 2) * MathConstants<float>::twoPi, rr = (k % 2) ? rad : rad - 4.0f;
-                    const Point<float> q (c.x + rr * std::cos (a), c.y + rr * std::sin (a));
-                    if (k == 0) p.startNewSubPath (q); else p.lineTo (q);
-                }
-                g.strokePath (p, PathStrokeType (1.2f));
-            };
-            gear ({ cx - 26, 62 }, 26, 14, time * 0.5f);
-            gear ({ cx + 20, 62 }, 18, 10, -time * 0.5f * 1.4f);
-            g.drawLine (cx + 40, 30 - lift, cx + 70, 50, 1.3f);
-        }
-        label (g, names[type], { 10, r.getBottom() - 18, r.getWidth() - 20, 14 }, Justification::centredLeft, gk::mid (), sans (8.5f));
+        label (g, "0 to " + String ((int) span) + " ms", { x0, base + 4.0f, 100.0f, 11.0f }, Justification::centredLeft, gk::mid (), sans (8.5f));
+        label (g, names[t], { x0, 116.0f, r.getWidth() - 28.0f, 12.0f }, Justification::centredLeft, gk::mid (), sans (8.5f));
     };
     room.drawGlyph = [this] (Graphics& g, Rectangle<float> r)
     {

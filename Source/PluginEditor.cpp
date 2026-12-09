@@ -1311,7 +1311,7 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
     spindle.caption = "Franklin, 1761";
     barrels.caption = "Automaton, Winkel, 1821";
     ark.caption = "Kircher, 1650";
-    casing.caption = "";
+    casing.caption = "Eight modes, 190 to 3420 Hz";
     jacks.caption = "Ruckers, Antwerp";
     comb.caption = "Favre, Geneva, 1796";
     pipes.caption = "Stops, Maelzel, Vienna, 1805";

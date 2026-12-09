@@ -56,7 +56,7 @@ target_sources(HYALOPHONE PRIVATE
   ${GEN_DIR}/HyaloFx.h)
 
 juce_add_binary_data(HyaloFonts SOURCES
-  Resources/fonts/osifont.ttf)
+  Resources/fonts/LibreCaslonText-Regular.ttf Resources/fonts/LibreCaslonText-Bold.ttf Resources/fonts/LibreCaslonText-Italic.ttf)
 
 target_include_directories(HYALOPHONE PRIVATE Source ${GEN_DIR})
 
@@ -66,5 +66,5 @@ target_compile_definitions(HYALOPHONE PUBLIC
   JUCE_VST3_CAN_REPLACE_VST2=0)
 
 target_link_libraries(HYALOPHONE
-  PRIVATE juce::juce_audio_utils HyaloFonts
+  PRIVATE juce::juce_audio_utils juce::juce_dsp HyaloFonts
   PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_lto_flags)

@@ -47,6 +47,14 @@ public:
     void setCurrentProgram (int) override;
     const juce::String getProgramName (int) override;
     static juce::String getProgramFolder (int);
+    struct UserPreset { juce::String name; juce::File file; };
+    static juce::File userPresetDir();
+    static std::vector<UserPreset>& userPresets();
+    static void rescanUserPresets();
+    bool saveUserPreset (const juce::String& name);
+    juce::String currentDisplayName();
+    int thrown = 0;            // > 0: the sound is the n-th throw, not yet saved
+    int throwCount = 0;
     void changeProgramName (int, const juce::String&) override {}
 
     void getStateInformation (juce::MemoryBlock& destData) override;
@@ -70,6 +78,8 @@ public:
     void copyAtoB();
 
     float param (const char* id) const { return apvts.getRawParameterValue (id)->load(); }
+    float eff (const char* id) const;                 // the value as heard: zero when its section is switched off
+    static const char* switchFor (const juce::String& id);
 
     // mechanisms, shared with the editor
     mech::Pins getPins() const;
@@ -85,17 +95,21 @@ public:
     // Search: throw a new state at a distance, measure its loudness, keep a history
     struct Throw { juce::ValueTree state; float x = 0.0f, y = 0.0f; };
     void throwState();
+    void randomiseParams (const juce::StringArray& ids, float dist, bool tonal);
     void recallThrow (int index);
+    void randomiseSection (const juce::StringArray& ids, const char* switchId);
     std::vector<Throw> history;
     int historyPos = -1;
-    float measureLoudness();                  // RMS of a short chord, rendered offline with the current settings
+    struct Measure { float rms = 0.0f, roughness = 0.0f; };
+    Measure measure();                        // a short chord rendered offline with the current settings
+    float measureLoudness();
     void balanceLoudness();                   // sets the output trim so the chord reaches the reference level
     std::atomic<float> uiBarPhase { 0.0f };
     std::atomic<double> uiPpq { 0.0 };
     static const char* figureForState (int state);
 
 private:
-    struct Link { FAUSTFLOAT* zone; std::atomic<float>* value; int mod = -1; float lo = 0.0f, hi = 1.0f; };
+    struct Link { FAUSTFLOAT* zone; std::atomic<float>* value; int mod = -1; float lo = 0.0f, hi = 1.0f; std::atomic<float>* onFlag = nullptr; bool idleFollows = false; };
 
     // modulation targets: the eight barrel rows, then vowel and swell ratio
     enum { mVowel = mech::numRows, mSwell, numMods };
@@ -156,11 +170,13 @@ private:
     std::vector<Link> fxLinks;
     FAUSTFLOAT* sustainZone = nullptr;
     FAUSTFLOAT* drumZone = nullptr;
+    FAUSTFLOAT* hitVelZone = nullptr;
     FAUSTFLOAT* cymbalZone = nullptr;
     FAUSTFLOAT* triangleZone = nullptr;
     void playFigures();
     void singArk();
     void janissary();
+    void strikePercussion (int note, float velocity);
     void hit (FAUSTFLOAT* zone);
     juce::Array<int> heldKeys;
     float heldVel = 0.8f;
@@ -175,6 +191,9 @@ private:
     bool restoringState = false;
     uint64_t counter = 0;
     float bendRatio = 1.0f;
+    float idleGain = 1.0f;
+    static constexpr float loudnessReference = 0.0700f;   // Hyalus at its trim: -23.1 LU on the test phrase
+    float droneLp[2][2] = { { 0.0f, 0.0f }, { 0.0f, 0.0f } };
     bool sustainDown = false;
     double sr = 44100.0;
 

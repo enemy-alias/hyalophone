@@ -87,7 +87,7 @@ background = ba.selectn(5, int(actType), caseBg, windBg, fanBg, treadBg, gearBg)
 pedalN = (pDown*(os.osc(55.0)*0.8 + (no.noise : fi.lowpass(2, 600.0))*0.5) + pUp*(no.noise : fi.bandpass(1, 800.0, 3000.0))*0.3)*pedalLvl
 with { pDown = (pedal > pedal') : en.ar(0.001, 0.08); pUp = (pedal < pedal') : en.ar(0.003, 0.15); };
 
-// Janissary stop: bass drum, cymbal, triangle. The plugin steps the three hit counters.
+// Janissary stop: bass drum, cymbal, triangle. The plugin steps the three hit counters on each key.
 janLvl  = hslider("Janissary", 0, 0, 1, 0.001) : si.smoo;
 changed = _ <: (_ != _');
 drumT   = hslider("Drum Hit", 0, 0, 1000, 1) : changed;
@@ -98,7 +98,8 @@ cymF(i) = ba.take(i + 1, (523, 1271, 2213, 3407, 4381, 5869, 7127));
 cymbal  = sum(i, 7, knock(cymT, cymF(i), 0.9 - 0.1*i)) * 0.12 + (cymT : en.ar(0.001, 0.5) : *(no.noise : fi.bandpass(2, 3000.0, 9000.0)) : *(0.25));
 triF(i) = ba.take(i + 1, (1253, 3391, 5604, 8210));
 triangle = sum(i, 4, knock(triT, triF(i), 1.6 - 0.3*i)) * 0.1;
-janissaryN = (drum*0.9 + cymbal + triangle) : *(0.35*janLvl);
+hitVel  = hslider("Hit Velocity", 1, 0, 1, 0.001) : si.smooth(0.9);
+janissaryN = (drum*0.9 + cymbal + triangle) : *(0.35*janLvl*hitVel);
 
 noises = background + pedalN + janissaryN;
 

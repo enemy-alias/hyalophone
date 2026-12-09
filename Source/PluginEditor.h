@@ -7,24 +7,29 @@
 namespace hy
 {
     // Palette: graphite chassis, smoked-glass wells, pale ink. Note colours are Franklin's rim colours.
+    // The case: black lacquer; the figures under cobalt glass; brass for what is set or pressed
     namespace col
     {
-        const juce::Colour bg       { 0xff121418 };   // bone black with a little indigo
-        const juce::Colour raisedHi { 0xff1d2128 };
-        const juce::Colour raisedLo { 0xff181b21 };
-        const juce::Colour well     { 0xff0a0b0e };
-        const juce::Colour ink      { 0xffd9dee4 };
-        const juce::Colour text     { 0xffeef1f4 };
-        const juce::Colour label    { 0xff97a0ac };
-        const juce::Colour mid      { 0xff6e7784 };
-        const juce::Colour faint    { 0xff303640 };
-        const juce::Colour edge     { 0xff07080a };
+        const juce::Colour bg       { 0xff121212 };   // lacquer
+        const juce::Colour raisedHi { 0xff262524 };
+        const juce::Colour raisedLo { 0xff1a1a19 };
+        const juce::Colour well     { 0xff090c12 };   // cobalt glass, nearly black
+        const juce::Colour ink      { 0xffdfe4ea };   // lines under the glass
+        const juce::Colour text     { 0xffeceef1 };
+        const juce::Colour label    { 0xffa2a7ae };
+        const juce::Colour mid      { 0xff6f747b };
+        const juce::Colour faint    { 0xff343941 };
+        const juce::Colour edge     { 0xff040404 };
+        const juce::Colour brassHi  { 0xffead39a };
+        const juce::Colour brass    { 0xffc4a15a };
+        const juce::Colour brassLo  { 0xff7f6128 };
     }
 
     juce::Colour rimColour (int midiNote);
     juce::Colour acc();   // the accent of the module being drawn
     juce::Font sans (float height, bool bold = false);
     juce::Font mono (float height);
+    juce::Font ital (float height);
 
     void drawRaised (juce::Graphics&, juce::Rectangle<float>);
     void drawWell (juce::Graphics&, juce::Rectangle<float>);
@@ -52,6 +57,7 @@ namespace hy
         void resized() override;
         void setColumns (int labelW, int valueW) { labelWidth = labelW; valueWidth = valueW; resized(); }
         void setAccent (juce::Colour c) { look.accent = c; repaint(); }
+        const juce::String& getParamId() const { return paramId; }
 
     private:
         juce::String label, staticValue, paramId;
@@ -145,10 +151,14 @@ public:
     void mouseUp (const juce::MouseEvent&) override;
 
     hy::Row& addRow (std::unique_ptr<hy::Row>);
+    juce::StringArray paramIds() const;
     std::function<void (juce::Graphics&, juce::Rectangle<float>)> drawGlyph;
     // glyph gestures in glyph coordinates; phase 0 down, 1 drag, 2 up
     std::function<void (juce::Point<float>, int phase)> onGlyph;
     std::function<void()> onAction;      // the text button in the title bar
+    std::function<void()> onRandom, onUndo;
+    bool canUndo = false;
+    std::vector<std::pair<juce::String, float>> undoValues;
     juce::String actionText;
     std::unique_ptr<hy::Segmented> segmented;
     std::unique_ptr<hy::ArkField> field;
@@ -159,9 +169,10 @@ public:
 private:
     juce::AudioProcessorValueTreeState& apvts;
     juce::String title;
+public:
     const char* powerParam;
     std::vector<std::unique_ptr<hy::Row>> rows;
-    juce::Rectangle<float> glyphArea, powerArea, actionArea;
+    juce::Rectangle<float> glyphArea, powerArea, actionArea, diceArea, undoArea;
     bool glyphDrag = false;
 };
 
@@ -179,7 +190,10 @@ public:
 private:
     void parameterChanged (const juce::String&, float) override;
     HyaloProcessor& proc;
-    juce::Rectangle<int> presetBox, prevArrow, nextArrow, tuningBox, abBox, meterBox, pageBox, throwBox;
+    juce::Rectangle<int> presetBox, prevArrow, nextArrow, tuningBox, abBox, meterBox, pageBox, throwBox, saveBox, droneBox;
+    std::unique_ptr<juce::TextEditor> nameField;   // shown only while naming a preset to save
+    void startNaming();
+    void endNaming (bool save);
 };
 
 //==============================================================================

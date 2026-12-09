@@ -9,19 +9,20 @@ namespace hy
     // Palette: graphite chassis, smoked-glass wells, pale ink. Note colours are Franklin's rim colours.
     namespace col
     {
-        const juce::Colour bg       { 0xff1b1a18 };
-        const juce::Colour raisedHi { 0xff2c2b28 };
-        const juce::Colour raisedLo { 0xff262522 };
-        const juce::Colour well     { 0xff121211 };
-        const juce::Colour ink      { 0xffdad5c9 };
-        const juce::Colour text     { 0xffe4e0d6 };
-        const juce::Colour label    { 0xffa49f94 };
-        const juce::Colour mid      { 0xff8e897f };
-        const juce::Colour faint    { 0xff4a4844 };
-        const juce::Colour edge     { 0xff0d0d0c };
+        const juce::Colour bg       { 0xff121418 };   // bone black with a little indigo
+        const juce::Colour raisedHi { 0xff1d2128 };
+        const juce::Colour raisedLo { 0xff181b21 };
+        const juce::Colour well     { 0xff0a0b0e };
+        const juce::Colour ink      { 0xffd9dee4 };
+        const juce::Colour text     { 0xffeef1f4 };
+        const juce::Colour label    { 0xff97a0ac };
+        const juce::Colour mid      { 0xff6e7784 };
+        const juce::Colour faint    { 0xff303640 };
+        const juce::Colour edge     { 0xff07080a };
     }
 
     juce::Colour rimColour (int midiNote);
+    juce::Colour acc();   // the accent of the module being drawn
     juce::Font sans (float height, bool bold = false);
     juce::Font mono (float height);
 
@@ -34,6 +35,7 @@ namespace hy
     class RowLook : public juce::LookAndFeel_V4
     {
     public:
+        juce::Colour accent { 0xff8e897f };
         void drawLinearSlider (juce::Graphics&, int x, int y, int w, int h, float pos, float minPos, float maxPos,
                                juce::Slider::SliderStyle, juce::Slider&) override;
     };
@@ -49,6 +51,7 @@ namespace hy
         void paint (juce::Graphics&) override;
         void resized() override;
         void setColumns (int labelW, int valueW) { labelWidth = labelW; valueWidth = valueW; resized(); }
+        void setAccent (juce::Colour c) { look.accent = c; repaint(); }
 
     private:
         juce::String label, staticValue, paramId;
@@ -125,6 +128,9 @@ private:
     std::vector<float> sandSize;
     juce::Rectangle<float> tileArea, chladniArea;
     int dragging = 0;   // 1 tiles, 2 chladni
+    void updateFigure();
+    juce::String figureKey, figureText;
+    int figureMat = 0;
 };
 
 //==============================================================================
@@ -148,6 +154,7 @@ public:
     std::unique_ptr<hy::ArkField> field;
     bool isOn() const;
     int glyphH = 136, rowH = 30;
+    juce::Colour accent { 0xffdad5c9 };
 
 private:
     juce::AudioProcessorValueTreeState& apvts;
@@ -172,7 +179,7 @@ public:
 private:
     void parameterChanged (const juce::String&, float) override;
     HyaloProcessor& proc;
-    juce::Rectangle<int> presetBox, prevArrow, nextArrow, tuningBox, abBox, meterBox, pageBox;
+    juce::Rectangle<int> presetBox, prevArrow, nextArrow, tuningBox, abBox, meterBox, pageBox, throwBox;
 };
 
 //==============================================================================
@@ -198,9 +205,12 @@ private:
     BodyPanel body;
     Module rail, spindle, barrels, ark, casing;
     Module jacks, comb, pipes, noise, room;
+    Module sand, pendulum, orrery, search, drone;
     void showPage (int);
+    std::vector<Module*> allModules();
     float time = 0.0f;
     bool lastStrict = true;
+    std::vector<juce::Point<float>> trace;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (HyaloEditor)
 };

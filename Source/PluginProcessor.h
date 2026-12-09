@@ -79,7 +79,20 @@ public:
     juce::String getArkText() const { return apvts.state.getProperty ("arktext", "Ave maris stella, Dei mater alma").toString(); }
 
     std::atomic<int> uiState { 0 }, uiDice { 7 }, uiSyllable { -1 }, uiSwell { 5 };
+    std::atomic<float> uiPend[4] {};          // theta1, theta2 of the double pendulum, and the lower bob x, y
+    std::atomic<float> uiOrbit[4] {};         // orbital phases: Mercury, Venus, Earth, Mars
+
+    // Search: throw a new state at a distance, measure its loudness, keep a history
+    struct Throw { juce::ValueTree state; float x = 0.0f, y = 0.0f; };
+    void throwState();
+    void recallThrow (int index);
+    std::vector<Throw> history;
+    int historyPos = -1;
+    float measureLoudness();                  // RMS of a short chord, rendered offline with the current settings
+    void balanceLoudness();                   // sets the output trim so the chord reaches the reference level
     std::atomic<float> uiBarPhase { 0.0f };
+    std::atomic<double> uiPpq { 0.0 };
+    static const char* figureForState (int state);
 
 private:
     struct Link { FAUSTFLOAT* zone; std::atomic<float>* value; int mod = -1; float lo = 0.0f, hi = 1.0f; };
@@ -88,6 +101,9 @@ private:
     enum { mVowel = mech::numRows, mSwell, numMods };
     std::array<float, numMods> modNow {}, modTarget {};
     void advanceMechanisms (int numSamples);
+    double pend[4] = { 1.6, 2.2, 0.0, 0.0 };  // theta1, theta2, omega1, omega2
+    float lastSwing = -1.0f;
+    double orbit[4] = { 0.0, 0.0, 0.0, 0.0 };
     void stepBarrels (long step);
     void applyLinks();
     void loadMechanismState();
@@ -123,6 +139,7 @@ private:
         bool active = false;    // producing sound
         uint64_t stamp = 0;
         int silentSamples = 0;
+        bool retrig = false;
     };
 
     void renderVoices (juce::AudioBuffer<float>& buffer, int start, int end);
@@ -133,10 +150,23 @@ private:
     void setParamFromMidi (const char* id, float value01);
 
     std::array<Voice, numVoices> voices;
+    std::array<Voice, 2> drones;   // the drone and its fifth
     std::unique_ptr<FaustBase> fx;
     ZoneUI fxUI;
     std::vector<Link> fxLinks;
     FAUSTFLOAT* sustainZone = nullptr;
+    FAUSTFLOAT* drumZone = nullptr;
+    FAUSTFLOAT* cymbalZone = nullptr;
+    FAUSTFLOAT* triangleZone = nullptr;
+    void playFigures();
+    void singArk();
+    void janissary();
+    void hit (FAUSTFLOAT* zone);
+    juce::Array<int> heldKeys;
+    float heldVel = 0.8f;
+    int figNote = -1, sungNote = -1, lastSyl = -1;
+    long lastFigStep = -1, lastBeat = -1, lastEighth = -1;
+    bool lastSustainHit = false;
 
     static constexpr int chunk = 256;
     std::vector<float> voiceL, voiceR, fxInL, fxInR;

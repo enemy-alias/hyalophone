@@ -56,9 +56,7 @@ target_sources(HYALOPHONE PRIVATE
   ${GEN_DIR}/HyaloFx.h)
 
 juce_add_binary_data(HyaloFonts SOURCES
-  Resources/fonts/B612-Regular.ttf
-  Resources/fonts/B612-Bold.ttf
-  Resources/fonts/B612Mono-Regular.ttf)
+  Resources/fonts/osifont.ttf)
 
 target_include_directories(HYALOPHONE PRIVATE Source ${GEN_DIR})
 

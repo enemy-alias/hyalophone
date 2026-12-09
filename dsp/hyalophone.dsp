@@ -45,7 +45,8 @@ temperament = tunG(nentry("[0]Temperament [style:menu{'Equal':0;'Kirnberger III'
 homeKey  = tunG(nentry("[1]Home Key [style:menu{'C':0;'C#':1;'D':2;'Eb':3;'E':4;'F':5;'F#':6;'G':7;'Ab':8;'A':9;'Bb':10;'B':11}]", 0, 0, 11, 1));
 
 drift    = clkG(hslider("[0]Clockwork Drift", 0.35, 0, 1, 0.001)) : si.smoo;
-swellR   = clkG(hslider("[2]Swell Ratio", 5, 2, 9, 0.001)) : lag(0.08) : max(2.0);
+swellR   = clkG(hslider("[2]Swell Ratio", 5, 2, 16, 0.001)) : lag(0.08) : max(2.0);
+overLvl  = clkG(hslider("[3]Overtone Level", 1, 0, 4, 0.001)) : si.smoo;
 dRate    = clkG(hslider("[1]Drift Rate [unit:Hz]", 0.5, 0.02, 4, 0.001)) : si.smoo;
 
 reso     = resG(hslider("[0]Resonance-Feedback", 0.6, 0, 0.98, 0.001)) : si.smoo;
@@ -286,7 +287,7 @@ bodyNet = bodyBank ~ couple;
 //============================================================================
 // 3c. CLOCKWORK SWELLS (fifth, octave, minor seventh) + STEREO MIX
 //============================================================================
-swell(ratio, rmul, m) = m*os.osc(f0*(ratio - 1.0))*sw : cmode(f0*ratio, 1.0 + 3.0*reso, 50.0) : *(0.06)
+swell(ratio, rmul, m) = m*os.osc(f0*(ratio - 1.0))*sw : cmode(min(f0*ratio, 0.45*ma.SR), 1.0 + 3.0*reso, 50.0) : *(0.06)
 with {
   ph = os.lf_sawpos(dRate*rmul*(1.0 + 0.25*lfoSwell));
   sw = drift*pow(0.5 - 0.5*cos(2.0*ma.PI*ph), 2.0)*(0.7 + 0.3*lfoSwell);
@@ -318,7 +319,7 @@ with {
   // corps sonore: the body's own octave, twelfth and seventeenth
   s5   = swell(3.0, 1.0, mix);
   s8   = swell(2.0, 0.6667, mix);
-  s7   = swell(swellR, 0.75, mix);
+  s7   = swell(swellR, 0.75, mix)*overLvl;
   pan  = 0.5 + 0.3*(vh1*2.0 - 1.0);
   dry  = rad + 0.8*s8;
   outL = dry*sqrt(1.0 - pan) + 0.9*s5 + 0.3*s7;
@@ -330,7 +331,7 @@ fbAmt  = 1.5 + 2.0*reso;
 fbPath = fi.dcblocker : *(fbAmt) : ma.tanh;
 
 //============================================================================
-// STOPS: plucked, struck and blown layers that share the voice's key and tuning
+// STOPS: plucked, blown and mechanical layers that share the voice's key and tuning
 //============================================================================
 stpG(x)  = top(vgroup("[5]Stops", x));
 glassLvl = stpG(hslider("[0]Glass Level", 1, 0, 1, 0.001)) : si.smoo;
@@ -338,52 +339,89 @@ jackLvl  = stpG(hslider("[1]Jack Level", 0, 0, 1, 0.001)) : si.smoo;
 pluckPos = stpG(hslider("[2]Pluck Position", 0.13, 0.04, 0.5, 0.001));
 quill    = stpG(hslider("[3]Quill Hardness", 0.6, 0, 1, 0.001));
 buffStop = stpG(hslider("[4]Buff Stop", 0, 0, 1, 0.001)) : si.smoo;
-combLvl  = stpG(hslider("[5]Comb Level", 0, 0, 1, 0.001)) : si.smoo;
-tineHard = stpG(hslider("[6]Tine Hardness", 0.5, 0, 1, 0.001));
-tineDec  = stpG(hslider("[7]Tine Decay [unit:s]", 3, 0.3, 10, 0.01));
-pipeLvl  = stpG(hslider("[8]Pipe Level", 0, 0, 1, 0.001)) : si.smoo;
-pipeReg  = stpG(hslider("[9]Pipe Register", 1, 0, 2, 0.001)) : si.smoo;
-pipeFlue = stpG(hslider("[10]Pipe Flue", 0.5, 0, 1, 0.001)) : si.smoo;
-chiffAmt = stpG(hslider("[11]Chiff", 0.4, 0, 1, 0.001));
-pedalAmt = stpG(hslider("[12]Pedal", 0, 0, 1, 0.001)) : si.smoo;
-mechLvl  = stpG(hslider("[13]Key Noise", 0, 0, 1, 0.001)) : si.smoo;
+choirs   = stpG(hslider("[5]Choirs", 1, 0, 2, 0.001)) : si.smoo;
+combLvl  = stpG(hslider("[6]Comb Level", 0, 0, 1, 0.001)) : si.smoo;
+tineHard = stpG(hslider("[7]Tine Hardness", 0.5, 0, 1, 0.001));
+tineDec  = stpG(hslider("[8]Tine Decay [unit:s]", 3, 0.3, 10, 0.01));
+pipeLvl  = stpG(hslider("[9]Pipe Level", 0, 0, 1, 0.001)) : si.smoo;
+pipeReg  = stpG(hslider("[10]Pipe Register", 1, 0, 2, 0.001)) : si.smoo;
+pipeFlue = stpG(hslider("[11]Pipe Flue", 0.5, 0, 1, 0.001)) : si.smoo;
+chiffAmt = stpG(hslider("[12]Chiff", 0.4, 0, 1, 0.001));
+pedalAmt = stpG(hslider("[13]Pedal", 0, 0, 1, 0.001)) : si.smoo;
+actLvl   = stpG(hslider("[14]Action Level", 0, 0, 1, 0.001)) : si.smoo;
+actType  = stpG(hslider("[15]Action", 0, 0, 4, 1));
+actVar   = stpG(hslider("[16]Action Variation", 0.5, 0, 1, 0.001));
 
 keyDown = gate > gate';            // one-sample trigger at note-on
 keyUp   = gate < gate';            // and at note-off
 decayTo(t) = + ~ *(exp(-6.91/(max(t, 0.001)*ma.SR)));   // impulse -> exponential decay reaching -60 dB at t
 burst(a, r) = keyDown : en.ar(a, r);
 
-// Harpsichord jack: a quill plucks the string at a point; the damper falls when the key rises.
-// Karplus-Strong loop, tuned with the phase delay of its loop filter; the buff (lute) stop presses
-// felt on the string, which darkens and shortens it.
-jacks = str : *(0.9*jackLvl*(0.6 + 0.4*gain))
+// A struck or released mode: impulse in, damped cosine out (starts at full displacement).
+ring(f, t60) = fi.tf2(1.0, 0.0 - r*cos(w), 0.0, -2.0*r*cos(w), r*r)
+with { fc = clip(20.0, 0.45*ma.SR, f); w = 2.0*ma.PI*fc/ma.SR; r = exp(-6.91/(max(t60, 0.002)*ma.SR)); };
+
+// a fresh random value in -1..1 held from each trigger
+held(i, trig) = no.noises(16, i) : ba.sAndH(trig);
+
+//----------------------------------------------------------------------------
+// Harpsichord jacks. Each key has one or two strings (two unison 8ft choirs, or 8ft and 4ft), plucked
+// by a quill at a point along the string. The loop carries the string's stiffness (two all-pass
+// sections) and its losses; the buff stop presses felt on the strings. Both strings drive a soundboard
+// with its own resonances; the damper cloth falls on them when the key rises.
+jacks = (str(fT, 1.0) + str(fB, 0.0)*min(1.0, choirs) + dampN) : sbd : *(0.55*jackLvl*(0.6 + 0.4*gain))
 with {
-  L    = ma.SR/max(fT, 20.0);
-  w    = 2.0*ma.PI*fT/ma.SR;
-  b    = 0.15 + 0.7*buffStop;
-  comp = 1.0 + 0.5 + pd1(1.0 - b, 0.0, 0.0 - b, w);
-  dl   = clip(1.5, 4090.0, L - comp);
-  t60  = select2(gate > 0, 0.18, (2.5 + 7.0*(1.0 - buffStop))*sqrt(220.0/max(fT, 40.0))) : lag(0.01);
-  gk   = pow(0.001, 1.0/(t60*fT));
-  shape = burst(0.0002, 0.0008 + 0.004*(1.0 - quill))*(0.6 + 0.4*no.noise) : fi.lowpass(1, 700.0 + 11000.0*quill);
-  exc  = shape - (shape : de.fdelay(4096, clip(1.0, 4090.0, L*pluckPos)));
-  lf   = _ <: (_ + _')*0.5 : fi.tf1(1.0 - b, 0.0, 0.0 - b);
-  str  = exc : (+ : de.fdelay(4096, dl)) ~ (lf : *(gk));
+  fB    = select2(choirs > 1.5, fT*1.0019, fT*2.0);
+  b     = 0.12 + 0.72*buffStop;
+  ap    = -0.12 - 0.1*(1.0 - buffStop);                 // string stiffness
+  t60   = select2(gate > 0, 0.16, (2.5 + 7.5*(1.0 - buffStop))*sqrt(220.0/max(fT, 40.0))) : lag(0.012);
+  str(f, side) = exc(f, side) : (+ : de.fdelay(4096, dl)) ~ (lf : *(gk))
+  with {
+    w   = 2.0*ma.PI*f/ma.SR;
+    L   = ma.SR/max(f, 20.0);
+    comp = 1.0 + 0.5 + pd1(1.0 - b, 0.0, 0.0 - b, w) + 2.0*pd1(ap, 1.0, ap, w);
+    dl  = clip(1.5, 4090.0, L - comp);
+    gk  = pow(0.001, 1.0/(t60*f));
+    lf  = _ <: (_ + _')*0.5 : fi.tf1(1.0 - b, 0.0, 0.0 - b) : fi.tf1(ap, 1.0, ap) : fi.tf1(ap, 1.0, ap);
+  };
+  // the quill: it bends the string, slips off with a snap; the comb sets the pluck point
+  exc(f, side) = (pull + snap) <: _, (_ : de.fdelay(4096, clip(1.0, 4090.0, ma.SR/max(f, 20.0)*(pluckPos + 0.03*side)))) : -
+  with {
+    pull = burst(0.0004, 0.001 + 0.004*(1.0 - quill))*(0.75 + 0.25*no.noise) : fi.lowpass(1, 600.0 + 9000.0*quill);
+    snap = burst(0.00003, 0.0004)*no.noise : fi.highpass(2, 3000.0) : *(0.35*quill);
+  };
+  dampN = keyUp : en.ar(0.002, 0.04) : *(no.noise : fi.bandpass(1, 300.0, 2400.0)) : *(0.06);
+  sbF(i) = ba.take(i + 1, (94, 187, 276, 401, 585, 830, 1240, 1880, 2740));
+  sbQ(i) = ba.take(i + 1, (8, 9, 10, 10, 11, 12, 12, 13, 14));
+  sbd   = _ <: _*0.45, (par(i, 9, fi.resonbp(sbF(i), sbQ(i), 1.0)) :> *(0.5)) :> _;
 };
 
-// Music-box comb: a steel tine clamped at one end. Its partials follow the cantilever
-// ratios 1 : 6.267 : 17.547 : 34.386, the higher ones dying much faster.
-comb = (sum(k, 4, tine(k)) + click) : *(0.35*combLvl*(0.5 + 0.5*gain))
+//----------------------------------------------------------------------------
+// Music-box comb (Swiss cylinder movement). A pin on the cylinder lifts the steel tine, scrapes along
+// its tip and lets it go: the tine starts from full displacement. Bending modes 1 : 6.267 : 17.547 :
+// 34.386 (clamped-free bar), two twisting modes, each split into two slightly different vibrations that
+// beat. Lead weights make bass tines ring longer and darker. A damper buzzes against a tine that is
+// still ringing when the pin returns. The comb is screwed to a wooden base.
+comb = (modes + scrape + buzz) : base : *(0.5*combLvl*(0.5 + 0.5*gain))
 with {
-  ratio(k) = ba.take(k + 1, (1.0, 6.267, 17.547, 34.386));
-  amp(k)   = ba.take(k + 1, (1.0, 0.35, 0.16, 0.07))*select2(k > 0, 1.0, 0.1 + 1.8*tineHard);
-  dec(k)   = tineDec*ba.take(k + 1, (1.0, 0.33, 0.14, 0.07));
-  tine(k)  = os.osc(fT*ratio(k)*(1.0 + 0.0008*vh2*k))*(keyDown : decayTo(dec(k)) : fi.lowpass(1, 3000.0))*amp(k)*(fT*ratio(k) < 0.45*ma.SR);
-  click    = burst(0.0001, 0.0015)*no.noise : fi.highpass(2, 2500.0) : *(0.6*tineHard);
+  ratio(k) = ba.take(k + 1, (1.0, 3.53, 6.267, 10.9, 17.547, 34.386));
+  amp(k)   = ba.take(k + 1, (1.0, 0.1, 0.36, 0.07, 0.16, 0.06))*select2(k > 0, 1.0, 0.15 + 1.7*tineHard);
+  dec(k)   = tineDec*weight*ba.take(k + 1, (1.0, 0.45, 0.32, 0.22, 0.13, 0.07));
+  weight   = clip(0.6, 2.2, sqrt(330.0/max(fT, 60.0)));
+  release  = keyDown : de.delay(4096, int(0.006*ma.SR));
+  beat(k)  = (0.3 + 0.9*vh2)*(1.0 + 0.4*k);
+  mode(k)  = release <: (ring(fT*ratio(k), dec(k))*0.58, ring(fT*ratio(k) + beat(k), dec(k)*0.9)*0.42) :> *(amp(k));
+  modes    = sum(k, 6, mode(k));
+  scrape   = burst(0.0008, 0.006)*no.noise : fi.bandpass(2, 2800.0, 9000.0) : *(0.12 + 0.3*tineHard);
+  energy   = modes : an.amp_follower(0.15);
+  buzz     = burst(0.0004, 0.03)*(no.noise : fi.resonbp(min(fT*4.0, 0.4*ma.SR), 4.0, 1.0))*min(1.0, energy*30.0)*0.35;
+  bF(i)    = ba.take(i + 1, (215, 410, 640, 980, 1500));
+  base     = _ <: _*0.7, (par(i, 5, fi.resonbp(bF(i), 6.0 + i, 1.0)) :> *(0.45)) :> _;
 };
 
-// Organ flue pipes: 16', 8' and 4' registers, stopped (odd partials) to open (all partials),
-// with the chiff of the edge tone at the attack. Pedal adds the 16' to notes below C3.
+//----------------------------------------------------------------------------
+// Organ flue pipes: 16ft, 8ft and 4ft registers, stopped (odd partials) to open (all partials),
+// with the chiff of the edge tone at the attack. Pedal adds the 16ft to notes below C3.
 pipes = (sum(r, 3, reg(r)) * wind + chiff + breathN) : *(0.11*level)
 with {
   isBass = fT < 130.81;
@@ -399,16 +437,38 @@ with {
   breathN = no.noise : fi.lowpass(2, 2500.0) : *(0.12*chiffAmt*wind);
 };
 
-// Key action: the key bed's thock and the jack's tick on the way down, the damper and the
-// jack falling back on the way up.
-keyNoise = (down + up) : *(0.5*mechLvl)
+//----------------------------------------------------------------------------
+// Action: the sound of the instrument's own mechanism, each key a little different.
+//   0 Ruckers harpsichord (Antwerp): quill click, jack rising, key bottoming; jack falling on the cloth
+//   1 Silbermann tracker organ (Freiberg): tracker clack, pallet opening; pallet closing
+//   2 Swiss cylinder movement: pin on the tine tip, ratchet; steel damper tick
+//   3 Franklin armonica (1762): wet finger on the rim, a water drop; the finger lifting off
+//   4 Componium (Winkel, 1821): lever click, gear teeth; detent snap
+action = ba.selectn(5, int(actType), harps, organ, musicbox, armonica, componium) : *(0.6*actLvl*(0.5 + 0.5*gain))
 with {
-  down = burst(0.0003, 0.012)*(no.noise : fi.lowpass(2, 1100.0)) + burst(0.0005, 0.05)*os.osc(65.0 + 40.0*vh1)*0.8;
-  upT  = keyUp : en.ar(0.0002, 0.006);
-  up   = upT*(no.noise : fi.highpass(2, 1800.0))*0.6 + (keyUp : de.delay(4096, int(0.018*ma.SR)) : en.ar(0.0001, 0.01))*os.osc(2400.0 + 300.0*vh2)*0.3;
+  v(i, trig, spread) = 1.0 + actVar*spread*held(i, trig);
+  dn = keyDown; up = keyUp;
+  knock(trig, f, t) = trig : ring(f, t);
+  felt(trig, lo, hi, r) = trig : en.ar(0.001, r) : *(no.noise : fi.bandpass(1, lo, hi));
+  harps = knock(dn, 4800.0*v(0, dn, 0.3), 0.012)*0.25 + knock(dn : de.delay(4096, int(0.004*ma.SR)), 1150.0*v(1, dn, 0.25), 0.025)*0.35
+        + knock(dn : de.delay(4096, int(0.02*ma.SR)), 210.0*v(2, dn, 0.2), 0.05)*0.5 + felt(dn, 80.0, 600.0, 0.03)*0.3
+        + knock(up : de.delay(4096, int(0.015*ma.SR)), 420.0*v(3, up, 0.25), 0.03)*0.45 + felt(up, 500.0, 2500.0, 0.035)*0.2;
+  organ = knock(dn, 760.0*v(4, dn, 0.3), 0.03)*0.4 + knock(dn : de.delay(4096, int(0.006*ma.SR)), 640.0*v(5, dn, 0.3), 0.025)*0.3
+        + knock(dn : de.delay(4096, int(0.012*ma.SR)), 115.0*v(6, dn, 0.15), 0.06)*0.6 + felt(dn, 60.0, 800.0, 0.08)*0.35
+        + knock(up, 260.0*v(7, up, 0.2), 0.04)*0.5 + knock(up : de.delay(4096, int(0.01*ma.SR)), 1900.0*v(8, up, 0.3), 0.01)*0.15;
+  musicbox = knock(dn, 5200.0*v(9, dn, 0.35), 0.06)*0.2 + knock(dn, 7300.0*v(10, dn, 0.3), 0.03)*0.12
+        + knock(dn : de.delay(4096, int(0.009*ma.SR)), 2300.0*v(11, dn, 0.3), 0.015)*0.18
+        + knock(up, 6100.0*v(12, up, 0.3), 0.02)*0.1;
+  dropT = dn : de.delay(48000, int(ma.SR*(0.15 + 0.35*(0.5 + 0.5*held(13, dn)))));
+  drop  = dropT : en.ar(0.0002, 0.012) : *(os.osc(2600.0 - 1300.0*(dropT : en.ar(0.0001, 0.012))*(1.0 + 0.2*held(14, dn))));
+  armonica = felt(dn, 1200.0*v(15, dn, 0.3), 3600.0, 0.06)*0.25 + drop*0.25*(held(13, dn) > (-0.4))
+        + knock(up, 85.0*v(14, up, 0.2), 0.05)*0.4 + felt(up, 200.0, 900.0, 0.02)*0.2;
+  teeth = sum(k, 4, knock(dn : de.delay(4096, int(ma.SR*0.007*(k + 1)*v(k, dn, 0.4))), 3100.0*v(k + 4, dn, 0.25), 0.012))*0.15;
+  componium = knock(dn, 2400.0*v(1, dn, 0.3), 0.02)*0.3 + teeth + knock(up, 1700.0*v(2, up, 0.3), 0.03)*0.35
+        + knock(up : de.delay(4096, int(0.012*ma.SR)), 240.0*v(3, up, 0.2), 0.04)*0.3;
 };
 
-stops = jacks + comb + pipes + keyNoise;
+stops = jacks + comb + pipes + action;
 lpan  = 0.5 + 0.3*(vh1*2.0 - 1.0);
 
 voice = (((exciter : ((_ <: (bodyNet, _)), _) : mixer) ~ fbPath) : (!, *(glassLvl), *(glassLvl))),

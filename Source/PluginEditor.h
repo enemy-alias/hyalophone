@@ -12,29 +12,35 @@ namespace hy
     // selected in Arterial Blood Red (87).
     namespace col
     {
-        const juce::Colour bg       { 0xff3b3330 };   // Pitch or Brownish Black (20), deepened: dark wood
-        const juce::Colour raisedHi { 0xffbebeb3 };
-        const juce::Colour raisedLo { 0xffbebeb3 };   // French Grey (11)
-        const juce::Colour inset    { 0xffb1b0a5 };
-        const juce::Colour slot     { 0xff9c9b91 };
-        const juce::Colour well     { 0xff67765b };   // Olive Green (59)
-        const juce::Colour ink      { 0xfff2ebcd };   // Greenish White (6)
-        const juce::Colour wText    { 0xfff2ebcd };
-        const juce::Colour wMid     { 0xffbabc9f };
-        const juce::Colour wFaint   { 0xff8a9378 };
-        const juce::Colour text     { 0xff252024 };   // Ink Black (22)
-        const juce::Colour label    { 0xff544f4c };
-        const juce::Colour mid      { 0xff847e75 };
-        const juce::Colour faint    { 0xffa3a298 };
-        const juce::Colour edge     { 0xff2a2120 };
-        const juce::Colour accent   { 0xff7a4848 };   // Cochineal Red (95)
-        const juce::Colour glass    { 0xfff2ebcd };
-        const juce::Colour mark     { 0xff711518 };   // Arterial Blood Red (87)
-        const juce::Colour index    { 0xff252024 };
-        const juce::Colour brassHi  { 0xff711518 };
-        const juce::Colour brass    { 0xff711518 };
-        const juce::Colour brassLo  { 0xff544f4c };
+        inline juce::Colour bg       { 0xff3b3330 };   // Pitch or Brownish Black (20), deepened: dark wood
+        inline juce::Colour raisedHi { 0xffbebeb3 };
+        inline juce::Colour raisedLo { 0xffbebeb3 };   // French Grey (11)
+        inline juce::Colour inset    { 0xffb1b0a5 };
+        inline juce::Colour slot     { 0xff9c9b91 };
+        inline juce::Colour well     { 0xff67765b };   // Olive Green (59)
+        inline juce::Colour ink      { 0xfff2ebcd };   // Greenish White (6)
+        inline juce::Colour wText    { 0xfff2ebcd };
+        inline juce::Colour wMid     { 0xffbabc9f };
+        inline juce::Colour wFaint   { 0xff8a9378 };
+        inline juce::Colour text     { 0xff252024 };   // Ink Black (22)
+        inline juce::Colour label    { 0xff544f4c };
+        inline juce::Colour mid      { 0xff847e75 };
+        inline juce::Colour faint    { 0xffa3a298 };
+        inline juce::Colour edge     { 0xff2a2120 };
+        inline juce::Colour accent   { 0xff7a4848 };   // Cochineal Red (95)
+        inline juce::Colour glass    { 0xfff2ebcd };
+        inline juce::Colour mark     { 0xff711518 };   // Arterial Blood Red (87)
+        inline juce::Colour index    { 0xff252024 };
+        inline juce::Colour brassHi  { 0xff711518 };
+        inline juce::Colour brass    { 0xff711518 };
+        inline juce::Colour brassLo  { 0xff544f4c };
     }
+
+    // the colour schemes, each from Werner's Nomenclature and named for its source
+    int schemeCount();
+    juce::String schemeName (int);
+    void applyScheme (int);
+    juce::Colour schemeSection (int column);
 
     juce::Colour rimColour (int midiNote);
     juce::Colour acc();   // the accent of the module being drawn
@@ -223,6 +229,7 @@ public:
 
     static constexpr int baseW = 1280, baseH = 784;
     void setPage (int pg) { header.page = pg; header.repaint(); showPage (pg); }
+    void applySectionColours();
 
 private:
     void timerCallback() override;

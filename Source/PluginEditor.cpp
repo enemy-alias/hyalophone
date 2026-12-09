@@ -94,6 +94,32 @@ namespace hy
         g.setColour (col::mark); g.fillRect (Rectangle<float> (b.getX() + 6.0f, b.getBottom() - 3.0f, b.getWidth() - 12.0f, 2.0f));
     }
 
+    struct Scheme { const char* name; uint32 cse, pan, gls, lin, txt, s0, s1, s2, sel; };
+    static const Scheme schemes[] = {
+        { "Wood, grey and olive glass",     0xff3b3330, 0xffbebeb3, 0xff67765b, 0xfff2ebcd, 0xff252024, 0xff7a4848, 0xff92462f, 0xffb63e36, 0xff711518 },
+        { "Panharmonicon brass",            0xff423937, 0xffbebeb3, 0xff433635, 0xfff0d696, 0xff252024, 0xffd09b2c, 0xffb63e36, 0xff4f638d, 0xff711518 },
+        { "Engraver's plate",               0xff5b5c61, 0xffe2ddc6, 0xff252024, 0xffe6e1c9, 0xff252024, 0xff555152, 0xff8d746f, 0xff4f638d, 0xff252024 },
+        { "Holywell oak",                   0xff4d3635, 0xffcbc8b7, 0xff67765b, 0xffe6e1c9, 0xff252024, 0xff979c84, 0xffa77d35, 0xff7a4848, 0xff33431e },
+        { "Componium",                      0xff241f20, 0xffb7b5ac, 0xff413f44, 0xffebdd99, 0xff252024, 0xffd09b2c, 0xff8d746f, 0xff5b5c61, 0xffa36629 },
+        { "Prussian and ivory",             0xff241f20, 0xffe6e1c9, 0xff1c1949, 0xffe2ddc6, 0xff252024, 0xff4f638d, 0xffab9649, 0xff7a4848, 0xff1c1949 } };
+    static int currentScheme = 0;
+    int schemeCount() { return (int) (sizeof (schemes) / sizeof (schemes[0])); }
+    String schemeName (int i) { return schemes[jlimit (0, schemeCount() - 1, i)].name; }
+    Colour schemeSection (int c) { const auto& k = schemes[currentScheme]; return Colour (c % 3 == 0 ? k.s0 : c % 3 == 1 ? k.s1 : k.s2); }
+    void applyScheme (int i)
+    {
+        currentScheme = jlimit (0, schemeCount() - 1, i);
+        const auto& k = schemes[currentScheme];
+        const Colour pan (k.pan), gls (k.gls), lin (k.lin), txt (k.txt);
+        col::bg = Colour (k.cse); col::raisedHi = col::raisedLo = pan;
+        col::inset = pan.interpolatedWith (txt, 0.08f); col::slot = pan.interpolatedWith (txt, 0.22f);
+        col::well = gls; col::ink = col::wText = lin; col::glass = lin;
+        col::wMid = gls.interpolatedWith (lin, 0.6f); col::wFaint = gls.interpolatedWith (lin, 0.25f);
+        col::text = txt; col::label = txt.interpolatedWith (pan, 0.25f); col::mid = txt.interpolatedWith (pan, 0.5f); col::faint = txt.interpolatedWith (pan, 0.75f);
+        col::accent = Colour (k.s0); col::mark = Colour (k.sel); col::index = txt;
+        col::brassHi = col::brass = Colour (k.sel); col::brassLo = col::label;
+    }
+
     float centsFor (int note, int temperament, int homeKey)
     {
         // cents from equal temperament with A fixed; tables indexed from the home key
@@ -1092,6 +1118,21 @@ void HeaderBar::mouseDown (const MouseEvent& e)
 {
     const auto pos = e.getPosition();
     const int n = proc.getNumPrograms();
+    if (pos.x < pageBox.getX() - 8)
+    {
+        PopupMenu m;
+        for (int i = 0; i < schemeCount(); ++i) m.addItem (i + 1, schemeName (i));
+        m.showMenuAsync (PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (Rectangle<int> (16, 10, 120, 28))),
+            [sp = SafePointer<HeaderBar> (this)] (int r)
+            {
+                if (! sp || r <= 0) return;
+                applyScheme (r - 1);
+                if (HyaloProcessor::userPresetDir().createDirectory())
+                    HyaloProcessor::userPresetDir().getChildFile ("Scheme.txt").replaceWithText (String (r - 1));
+                if (auto* ed = sp->findParentComponentOfClass<HyaloEditor>()) ed->applySectionColours();
+            });
+        return;
+    }
     if (throwBox.contains (pos)) { proc.throwState(); repaint(); }
     else if (saveBox.contains (pos)) startNaming();
     else if (starBox.contains (pos)) { if (proc.thrown == 0) proc.toggleFavourite (proc.getCurrentProgram()); repaint(); }
@@ -1174,24 +1215,12 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
     content.addAndMakeVisible (header);
     content.addAndMakeVisible (body);
 
-    // Cochineal Red, Brownish Orange, Scarlet Red across each page (Werner 95, 79, 84)
-    const std::pair<Module*, uint32> pigments[] = {
-        { &rail, 0xff7a4848 },
-        { &spindle, 0xff92462f },
-        { &barrels, 0xffb63e36 },
-        { &ark, 0xff7a4848 },
-        { &casing, 0xff92462f },
-        { &jacks, 0xff7a4848 },
-        { &comb, 0xff92462f },
-        { &pipes, 0xffb63e36 },
-        { &noise, 0xff7a4848 },
-        { &room, 0xff92462f },
-        { &sand, 0xff7a4848 },
-        { &pendulum, 0xff92462f },
-        { &orrery, 0xffb63e36 },
-        { &drone, 0xff7a4848 },
-        { &search, 0xff92462f } };
-    for (auto& pg : pigments) pg.first->accent = Colour (pg.second);
+    {
+        File f = HyaloProcessor::userPresetDir().getChildFile ("Scheme.txt");
+        applyScheme (f.loadFileAsString().getIntValue());
+    }
+    applySectionColours();
+
     header.onPage = [this] (int pg) { showPage (pg); };
     content.addAndMakeVisible (glass);
 
@@ -1886,6 +1915,14 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
 HyaloEditor::~HyaloEditor() { stopTimer(); }
 
 void HyaloEditor::paint (Graphics& g) { g.fillAll (col::bg); }
+
+void HyaloEditor::applySectionColours()
+{
+    Module* pages[3][5] = { { &rail, &spindle, &barrels, &ark, &casing }, { &jacks, &comb, &pipes, &noise, &room }, { &sand, &pendulum, &orrery, &drone, &search } };
+    for (auto& pg : pages) for (int c = 0; c < 5; ++c) { pg[c]->accent = schemeSection (c); for (auto& r : pg[c]->rows) r->setAccent (pg[c]->accent); }
+    for (auto* c : allModules()) c->repaint();
+    header.repaint(); glass.repaint(); body.repaint(); repaint();
+}
 
 void HyaloEditor::resized()
 {

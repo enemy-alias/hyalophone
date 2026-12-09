@@ -446,7 +446,7 @@ with {
 // Comb style: the steel tines as first built (0), or the cylinder musical box (1)
 // Bells: the cylinder musical box's bell-like tines, layered over the steel tines (0 none, 1 only bells)
 combStyle = stpG(hslider("[18]Comb Style", 0, 0, 1, 0.001)) : si.smoo;
-comb = combTines*(1.0 - combStyle) + combBox*combStyle;
+comb = (combTines*(1.0 - combStyle) + combBox*combStyle*0.45) : ma.tanh;   // the tanh keeps a hard, long comb from running away
 
 //----------------------------------------------------------------------------
 // Organ flue pipes: 16ft, 8ft and 4ft registers, stopped (odd partials) to open (all partials),
@@ -501,11 +501,27 @@ with {
         + knock(up : de.delay(4096, int(0.012*ma.SR)), 240.0*v(3, up, 0.2), 0.04)*0.3;
 };
 
-stops = jacks + comb + pipes + action;
-lpan  = 0.5 + 0.3*(vh1*2.0 - 1.0);
+// Width and depth for each sounding layer: width spreads it across the stereo field (each note of a
+// stop placed apart, the glass's own stereo widened or narrowed), depth sets it further back, losing
+// highs and level to distance.
+glassW = stpG(hslider("[19]Glass Width", 0.5, 0, 1, 0.001)) : si.smoo;
+glassD = stpG(hslider("[20]Glass Depth", 0, 0, 1, 0.001)) : si.smoo;
+jackW  = stpG(hslider("[21]Jacks Width", 0.5, 0, 1, 0.001)) : si.smoo;
+jackD  = stpG(hslider("[22]Jacks Depth", 0, 0, 1, 0.001)) : si.smoo;
+combW  = stpG(hslider("[23]Comb Width", 0.5, 0, 1, 0.001)) : si.smoo;
+combD  = stpG(hslider("[24]Comb Depth", 0, 0, 1, 0.001)) : si.smoo;
+pipeW  = stpG(hslider("[25]Pipes Width", 0.5, 0, 1, 0.001)) : si.smoo;
+pipeD  = stpG(hslider("[26]Pipes Depth", 0, 0, 1, 0.001)) : si.smoo;
+far(d)    = fi.lowpass(1, 16000.0*pow(0.08, d)) : *(1.0 - 0.45*d);
+place(w, d, x) = x <: (*(sqrt(1.0 - p)), *(sqrt(p))) : (far(d), far(d))
+with { p = 0.5 + 0.6*w*(vh1*2.0 - 1.0); };
+widen(w, d) = _, _ <: ((+ : *(0.5)), (- : *(w))) <: (+, -) : (far(d), far(d));
 
-voice = (((exciter : ((_ <: (bodyNet, _)), _) : mixer) ~ fbPath) : (!, *(glassLvl), *(glassLvl))),
-        (stops <: (*(sqrt(1.0 - lpan)), *(sqrt(lpan))))
+stopsLR = place(jackW, jackD, jacks), place(combW, combD, comb), place(pipeW, pipeD, pipes), place(0.5, 0.0, action)
+        :> _, _;
+
+voice = (((exciter : ((_ <: (bodyNet, _)), _) : mixer) ~ fbPath) : (!, *(glassLvl), *(glassLvl)) : widen(glassW, glassD)),
+        stopsLR
       : ro.interleave(2, 2) : (+, +)
       : par(i, 2, *(outLvl*1.4) : ma.tanh : *(0.3));
 

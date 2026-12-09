@@ -96,7 +96,6 @@ namespace hy
 
     struct Scheme { const char* name; uint32 cse, pan, gls, lin, txt, s0, s1, s2, sel; };
     static const Scheme schemes[] = {
-        { "Wood, grey and olive glass",     0xff3b3330, 0xffbebeb3, 0xff67765b, 0xfff2ebcd, 0xff252024, 0xff7a4848, 0xff92462f, 0xffb63e36, 0xff711518 },
         { "Panharmonicon brass",            0xff423937, 0xffbebeb3, 0xff433635, 0xfff0d696, 0xff252024, 0xffd09b2c, 0xffb63e36, 0xff4f638d, 0xff711518 },
         { "Engraver's plate",               0xff5b5c61, 0xffe2ddc6, 0xff252024, 0xffe6e1c9, 0xff252024, 0xff555152, 0xff8d746f, 0xff4f638d, 0xff252024 },
         { "Holywell oak",                   0xff4d3635, 0xffcbc8b7, 0xff67765b, 0xffe6e1c9, 0xff252024, 0xff979c84, 0xffa77d35, 0xff7a4848, 0xff33431e },
@@ -883,12 +882,13 @@ void Module::resized()
     auto r = getLocalBounds().reduced (12, 0);
     r.removeFromTop (30);
     const int extras = (segmented ? 34 : 0) + (field ? 36 : 0) + 8 + 6;
-    const int fit = r.getHeight() - extras - (int) rows.size() * 26;
+    const int fit = r.getHeight() - extras - (int) rows.size() * 23;
     glyphArea = r.removeFromTop (jmax (60, jmin (jmin (133, roundToInt ((float) r.getWidth() / 1.618f)), fit))).toFloat();
     r.removeFromTop (8);
     if (segmented) { segmented->setBounds (r.removeFromTop (26)); r.removeFromTop (8); }
     if (field)     { field->setBounds (r.removeFromTop (28)); r.removeFromTop (8); }
-    for (auto& row : rows) row->setBounds (r.removeFromTop (26));
+    const int rh = rows.empty() ? 26 : jmin (26, (r.getHeight() - 4) / (int) rows.size());
+    for (auto& row : rows) row->setBounds (r.removeFromTop (rh));
 }
 
 void Module::paint (Graphics& g)
@@ -1290,7 +1290,7 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
     for (auto [id, l] : { std::pair<const char*, const char*> { "resonance", "Resonance" }, { "drift", "Drift" }, { "driftrate", "Rate" },
                           { "swell", "Overtone" }, { "overlvl", "Overtone level" }, { "third", "Tartini tone" }, { "treadle", "Treadle" } })
         spindle.addRow (std::make_unique<Row> (apvts, id, l));
-    for (auto [id, l] : { std::pair<const char*, const char*> { "case", "Case" }, { "bray", "Bray" }, { "glasslvl", "Glass" }, { "level", "Level" } })
+    for (auto [id, l] : { std::pair<const char*, const char*> { "case", "Case" }, { "bray", "Bray" }, { "glasslvl", "Glass" }, { "glassw", "Width" }, { "glassd", "Depth" }, { "level", "Level" } })
         casing.addRow (std::make_unique<Row> (apvts, id, l));
 
     using RowSpec = std::pair<const char*, const char*>;
@@ -1298,9 +1298,9 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
     {
         for (auto [id, l] : specs) m.addRow (std::make_unique<Row> (apvts, id, l));
     };
-    fill (jacks, { { "jacklvl", "Level" }, { "choirs", "Choirs" }, { "pluckpos", "Position" }, { "quill", "Quill" }, { "buff", "Buff stop" } });
-    fill (comb,  { { "comblvl", "Level" }, { "combstyle", "Bells" }, { "tinehard", "Hardness" }, { "tinedecay", "Decay" } });
-    fill (pipes, { { "pipelvl", "Pipes" }, { "pipereg", "Register" }, { "pipeflue", "Flue" }, { "chiff", "Chiff" }, { "pedal", "Pedal 16ft" }, { "trumpet", "Trumpet" }, { "janissary", "Janissary" }, { "janinst", "Instrument" }, { "janmode", "Struck by" } });
+    fill (jacks, { { "jacklvl", "Level" }, { "choirs", "Choirs" }, { "pluckpos", "Position" }, { "quill", "Quill" }, { "buff", "Buff stop" }, { "jackw", "Width" }, { "jackd", "Depth" } });
+    fill (comb,  { { "comblvl", "Level" }, { "combstyle", "Bells" }, { "tinehard", "Hardness" }, { "tinedecay", "Decay" }, { "combw", "Width" }, { "combd", "Depth" } });
+    fill (pipes, { { "pipelvl", "Pipes" }, { "pipereg", "Register" }, { "pipeflue", "Flue" }, { "pipew", "Width" }, { "piped", "Depth" }, { "chiff", "Chiff" }, { "pedal", "Pedal 16ft" }, { "trumpet", "Trumpet" }, { "janissary", "Janissary" }, { "janinst", "Instrument" }, { "janmode", "Struck by" } });
     fill (noise, { { "acttype", "Action" }, { "actlvl", "Level" }, { "actvar", "Variation" }, { "bglvl", "Background" }, { "pedalnoise", "Pedal" } });
     fill (room,  { { "space", "Space" }, { "revmix", "Mix" }, { "revdecay", "Decay" }, { "roomtone", "Room tone" }, { "echotype", "Echo" }, { "echo", "Echo level" }, { "echodiv", "Echo sync" }, { "echotime", "Echo time" }, { "echowarp", "Echo warp" } });
     fill (sand,  { { "sand", "Level" }, { "grainms", "Grain size" }, { "density", "Density" }, { "scatter", "Scatter" }, { "gpitch", "Pitch" }, { "freeze", "Freeze" } });

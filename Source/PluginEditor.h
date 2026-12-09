@@ -78,15 +78,22 @@ namespace hy
         bool isChoice() const;
         void mouseDown (const juce::MouseEvent&) override;
         const juce::String& getParamId() const { return paramId; }
+        // a setting that cannot be heard in the present configuration is shown faint, with the reason in place of its value
+        void refreshActive();
+        void setSectionOn (bool on) { if (on != sectionOn) { sectionOn = on; applyAlpha(); } }
 
     private:
-        juce::String label, staticValue, paramId;
+        juce::AudioProcessorValueTreeState* state = nullptr;
+        juce::String label, staticValue, paramId, why;
         juce::Slider slider;
         RowLook look;
         std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> attachment;
         juce::RangedAudioParameter* param = nullptr;
         int labelWidth = 64, valueWidth = 40;
         bool stacked = false;   // name and value on one line, the full-width scale below
+        bool sectionOn = true;
+        static constexpr float choiceInset = 80.0f;   // where a stacked selection bar begins, the same in every section
+        void applyAlpha() { setAlpha ((sectionOn ? 1.0f : 0.4f) * (why.isEmpty() ? 1.0f : 0.45f)); }
     };
 
     // Text field that only holds the keyboard while you are typing in it, so the host keeps musical typing
@@ -133,6 +140,7 @@ public:
     float time = 0.0f;
 private:
     HyaloProcessor& proc;
+    float turn = 0.0f, lastTime = 0.0f;   // the spindle's angle: the glasses turn as the treadle drives them
     int heldNote = -1;
     float pressAtDown = 0.0f;
 };
@@ -147,14 +155,15 @@ public:
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
+    std::vector<std::unique_ptr<hy::Row>> rows;
 private:
     HyaloProcessor& proc;
     hy::Row material;
-    std::vector<std::unique_ptr<hy::Row>> rows;
     std::vector<juce::Point<float>> sand;
     std::vector<float> sandSize;
     juce::Rectangle<float> tileArea, chladniArea;
-    int dragging = 0;   // 1 tiles, 2 chladni
+    int dragging = 0;   // 1 tiles, 2 chladni, 10 + k the layer bar under body k
+    juce::Rectangle<float> layerBar (int k) const;
     void updateFigure();
     juce::String figureKey, figureText;
     int figureMat = 0;
@@ -187,6 +196,8 @@ public:
     std::unique_ptr<hy::ArkField> field;
     bool isOn() const;
     int glyphH = 136, rowH = 30;
+    bool actualSize = false;   // the figure drawn at its own size, not scaled from the 136-unit plate
+    float glyphK() const { return actualSize ? 1.0f : glyphArea.getHeight() / 136.0f; }
     juce::Colour accent { 0xffdad5c9 };
 
 private:
@@ -223,7 +234,7 @@ private:
 };
 
 //==============================================================================
-class HyaloEditor : public juce::AudioProcessorEditor, private juce::Timer
+class HyaloEditor : public juce::AudioProcessorEditor, public juce::Timer
 {
 public:
     explicit HyaloEditor (HyaloProcessor&);

@@ -39,6 +39,11 @@ brayAmt  = matG(hslider("[4]Bray Buzz", 0.35, 0, 1, 0.001)) : si.smoo;
 chladni  = matG(hslider("[5]Chladni Modes", 0, 0, 1, 0.001)) : lag(0.05);
 chExp    = matG(hslider("[6]Chladni Exponent", 1.9, 1.4, 2.4, 0.001)) : lag(0.05);
 vowelBias = matG(hslider("[7]Vowel", 0, -1, 1, 0.001)) : lag(0.03);
+// Layers: any body class can be added to the one the Class setting chooses (0 none, 1 full)
+layBell   = matG(hslider("[8]Bell Layer", 0, 0, 1, 0.001)) : si.smoo;
+layMemb   = matG(hslider("[9]Membrane Layer", 0, 0, 1, 0.001)) : si.smoo;
+layRod    = matG(hslider("[10]Rod Layer", 0, 0, 1, 0.001)) : si.smoo;
+layTongue = matG(hslider("[11]Tongue Layer", 0, 0, 1, 0.001)) : si.smoo;
 
 tunG(x)  = top(vgroup("[5]Tuning", x));
 temperament = tunG(nentry("[0]Temperament [style:menu{'Equal':0;'Kirnberger III':1;'Werckmeister III':2;'Meantone 1-4 comma':3}]", 1, 0, 3, 1));
@@ -148,7 +153,11 @@ lfoShim  = rlfo(4, dRate*(2.10 + 0.9*vh1));
 
 // (a) Material Morph drift
 morph  = clip(0.0, 3.0, morphUI + 1.2*drift*lfoMorph);
-wgt(i) = cos(min(1.0, abs(morph - i))*ma.PI*0.5);
+// each body sounds by its nearness to the Class setting, or by its own layer, whichever is more; the sum is
+// held to what two neighbouring classes give at most (sqrt 2), so added layers never overdrive the coupling
+wRaw(i) = max(cos(min(1.0, abs(morph - i))*ma.PI*0.5), ba.take(i + 1, (layBell, layMemb, layRod, layTongue)));
+wSum    = wRaw(0) + wRaw(1) + wRaw(2) + wRaw(3);
+wgt(i)  = wRaw(i)*min(1.0, 1.4143/max(wSum, 0.001));
 
 // (b) audio-rate FM depth between upper partials
 fmDepth = drift*0.015*(0.6 + 0.4*lfoFM) + 0.03*grit*pFast;
@@ -423,7 +432,7 @@ with {
   base     = _ <: _*0.7, (par(i, 5, fi.resonbp(bF(i), 6.0 + i, 1.0)) :> *(0.45)) :> _;
 };
 
-combBox = (modes + tick + scrape + buzz) : box : *(1.6*combLvl*(0.5 + 0.5*gain))
+combBox = (modes + tick + scrape + buzz) : box : *(1.6*(0.5 + 0.5*gain))
 with {
   ratio(k) = ba.take(k + 1, (1.0, 3.53, 6.267, 10.9, 17.547, 34.386));
   amp(k)   = ba.take(k + 1, (1.0, 0.12, 0.55, 0.1, 0.3, 0.12))*select2(k > 0, 1.0, 0.25 + 1.75*tineHard);
@@ -443,10 +452,10 @@ with {
   box      = fi.highpass(2, 600.0) : _ <: _*0.35, (par(i, 5, fi.resonbp(bF(i), 7.0 + i, 1.0)) :> *(0.6)) :> fi.lowpass(1, 9000.0);
 };
 
-// Comb style: the steel tines as first built (0), or the cylinder musical box (1)
-// Bells: the cylinder musical box's bell-like tines, layered over the steel tines (0 none, 1 only bells)
+// Two layers of the comb, each with its own level: the steel tines (Comb Level) and the cylinder
+// musical box's bell-like tines (Comb Style, 0 none)
 combStyle = stpG(hslider("[18]Comb Style", 0, 0, 1, 0.001)) : si.smoo;
-comb = (combTines*(1.0 - combStyle) + combBox*combStyle*0.45) : ma.tanh;   // the tanh keeps a hard, long comb from running away
+comb = (combTines + combBox*combStyle*0.45) : ma.tanh;   // the tanh keeps a hard, long comb from running away
 
 //----------------------------------------------------------------------------
 // Organ flue pipes: 16ft, 8ft and 4ft registers, stopped (odd partials) to open (all partials),

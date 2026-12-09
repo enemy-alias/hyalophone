@@ -74,6 +74,14 @@ public:
     std::array<std::atomic<int>, numVoices> uiNote;
     std::array<std::atomic<float>, numVoices> uiLevel;
     std::atomic<float> uiPeakL { 0.0f }, uiPeakR { 0.0f };
+    // keys as played, for the drawings that follow the playing: time in seconds on the plugin's own clock,
+    // note, velocity, and whether the key went down or came up
+    static constexpr int keyRing = 64;
+    struct KeyEvent { double t = -100.0; int note = -1; float vel = 0.0f; bool up = false; };
+    std::array<KeyEvent, keyRing> keyEvents;
+    std::atomic<int> keyHead { 0 };
+    std::atomic<double> uiClock { 0.0 };
+    KeyEvent keyEvent (int back) const { return keyEvents[(size_t) ((keyHead.load() - 1 - back + 4 * keyRing) % keyRing)]; }
 
     // A/B comparison
     int abSlot = 0;

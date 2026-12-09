@@ -169,6 +169,7 @@ namespace hy
         : label (l), paramId (id)
     {
         param = apvts.getParameter (id);
+        state = &apvts;
         slider.setSliderStyle (Slider::LinearHorizontal);
         slider.setRepaintsOnMouseActivity (true);
         slider.setTextBoxStyle (Slider::NoTextBox, false, 0, 0);
@@ -213,7 +214,8 @@ namespace hy
         const auto& rg = param->getNormalisableRange();
         const int n = (int) std::round ((rg.end - rg.start) / rg.interval) + 1;
         int i = (int) std::round ((param->convertFrom0to1 (param->getValue()) - rg.start) / rg.interval);
-        i = (i + (e.position.x < (float) getWidth() * 0.5f ? n - 1 : 1)) % n;
+        const float mid = stacked ? 0.5f * (choiceInset + (float) getWidth()) : 0.5f * (float) (labelWidth + getWidth());
+        i = (i + (e.position.x < mid ? n - 1 : 1)) % n;
         param->beginChangeGesture();
         param->setValueNotifyingHost (param->convertTo0to1 (rg.start + (float) i * rg.interval));
         param->endChangeGesture();
@@ -225,6 +227,46 @@ namespace hy
         slider.setVisible (! isChoice());
         if (stacked) slider.setBounds (getLocalBounds().withTrimmedTop (13));
         else         slider.setBounds (getLocalBounds().withTrimmedLeft (labelWidth).withTrimmedRight (valueWidth + 4));
+    }
+
+    // What a setting needs before it can be heard. Each reason names the setting that silences it.
+    static String inactiveWhy (AudioProcessorValueTreeState& s, const String& id)
+    {
+        auto v = [&s] (const char* p) { auto* a = s.getRawParameterValue (p); return a != nullptr ? a->load() : 1.0f; };
+        auto off = [&v] (const char* p) { return v (p) < 0.001f; };
+        if ((id == "chladni" || id == "chexp") && v ("morph") > 0.98f && off ("laybell")) return "Bell only";
+        if (id == "chexp" && off ("chladni")) return "Chladni at 0";
+        if (id == "stiffness" && (v ("morph") < 0.02f || v ("morph") > 1.98f) && off ("laymemb")) return "Membrane only";
+        if (id == "driftrate" && off ("drift")) return "Drift at 0";
+        if (id == "swell" && off ("overlvl")) return "Level at 0";
+        if ((id == "choirs" || id == "pluckpos" || id == "quill" || id == "buff") && off ("jacklvl")) return "Level at 0";
+        if ((id == "tinehard" || id == "tinedecay") && off ("comblvl") && off ("combstyle")) return "Tines and Bells at 0";
+        if ((id == "pipereg" || id == "pipeflue" || id == "chiff") && off ("pipelvl") && off ("trumpet")) return "Pipes at 0";
+        if ((id == "janinst" || id == "janmode") && off ("janissary")) return "Janissary at 0";
+        if ((id == "acttype" || id == "actvar") && off ("actlvl")) return "Level at 0";
+        if ((id == "space" || id == "revdecay") && off ("revmix")) return "Mix at 0";
+        if ((id == "echotype" || id == "echodiv" || id == "echotime" || id == "echowarp") && off ("echo")) return "Echo at 0";
+        if (id == "echotime" && v ("echodiv") > 0.5f) return "Set by sync";
+        if ((id == "grainms" || id == "density" || id == "scatter" || id == "gpitch" || id == "freeze") && off ("sand")) return "Level at 0";
+        if ((id == "pendrate" || id == "pendlen" || id == "pendswing") && off ("pendamt")) return "Depth at 0";
+        if (id == "orryear" && off ("orramt")) return "Depth at 0";
+        if ((id == "dronenote" || id == "droneoct" || id == "dronefifth" || id == "dronewidth" || id == "dronedepth") && off ("dronelvl")) return "Level at 0";
+        if (id == "idle" && off ("dronelvl") && off ("roomtone") && off ("bglvl") && off ("pedalnoise")) return "Nothing at rest";
+        if (id == "dronewidth" && v ("dronefifth") < 0.5f) return "Fifth off";
+        if (id == "chance" && v ("seqmode") > 0.5f) return "Barrels mode only";
+        if ((id == "strict" || id == "florid" || id == "syllable" || id == "sing") && off ("arkdepth")) return "Depth at 0";
+        if ((id == "keeproom" || id == "keepstops" || id == "keeptuning") && off ("searchdist")) return "Reach at 0";
+        return {};
+    }
+
+    void Row::refreshActive()
+    {
+        if (state == nullptr) return;
+        const auto w = inactiveWhy (*state, paramId);
+        if (w == why) return;
+        why = w;
+        applyAlpha();
+        repaint();
     }
 
     void Row::paint (Graphics& g)
@@ -269,16 +311,20 @@ namespace hy
             else if (paramId == "attack") v = String (x, x < 0.1f ? 3 : 2);
             else v = String (x, x >= 10.0f ? 1 : 2);
         }
+        if (why.isNotEmpty()) v = why;
         if (isChoice())
         {
             // a selection bar: previous, the option's name, next
-            auto bar = stacked ? r.withTrimmedTop (14.0f).withHeight (12.0f) : r.withTrimmedLeft ((float) labelWidth);
+            // stacked rows: the bar shares the name's line, the rule beneath it where a slider's track runs
+            auto bar = stacked ? top.withTrimmedLeft (choiceInset) : r.withTrimmedLeft ((float) labelWidth);
             const float cy = bar.getCentreY();
             Path lt, rt;
             lt.addTriangle (bar.getX() + 1.0f, cy, bar.getX() + 7.0f, cy - 4.5f, bar.getX() + 7.0f, cy + 4.5f);
             rt.addTriangle (bar.getRight() - 1.0f, cy, bar.getRight() - 7.0f, cy - 4.5f, bar.getRight() - 7.0f, cy + 4.5f);
             g.setColour (col::text); g.fillPath (lt); g.fillPath (rt);
-            g.setColour (col::slot); g.fillRect (Rectangle<float> (bar.getX() + 12.0f, cy + 5.0f, bar.getWidth() - 24.0f, 1.0f));
+            g.setColour (col::slot);
+            if (stacked) g.fillRect (Rectangle<float> (bar.getX(), std::round (r.getBottom() - 8.0f), bar.getWidth(), 1.0f));
+            else         g.fillRect (Rectangle<float> (bar.getX() + 12.0f, cy + 5.0f, bar.getWidth() - 24.0f, 1.0f));
             hy::label (g, v, bar.reduced (12.0f, -2.0f), Justification::centred, col::text, sans (11.0f));
         }
         else
@@ -356,13 +402,24 @@ using namespace hy;
 // Glass: end-on view of the nested rims, the sounding notes, their partials
 static float rimRadius (int note) { return jlimit (18.0f, 132.0f, 128.0f - (float) (note - 52) * 2.9f); }
 
+// how much of each body sounds: nearness to the Class setting or its own layer, whichever is more,
+// as shares of one
+static void bodyShares (const HyaloProcessor& p, float* w)
+{
+    static const char* lay[4] = { "laybell", "laymemb", "layrod", "laytongue" };
+    const float morph = p.param ("morph");
+    float sum = 0.0f;
+    for (int i = 0; i < 4; ++i) { w[i] = jmax (0.0f, 1.0f - std::abs (morph - (float) i), p.param (lay[i])); sum += w[i]; }
+    for (int i = 0; i < 4; ++i) w[i] /= jmax (0.001f, sum);
+}
+
 static std::vector<float> partialRatios (const HyaloProcessor& p, int count)
 {
-    const float morph = p.param ("morph"), thick = p.param ("thickness"), pres = p.param ("pressure");
+    const float thick = p.param ("thickness"), pres = p.param ("pressure");
     const float chl = p.param ("chladni"), pex = p.param ("chexp");
     static const float merc[8] = { 1.0f, 1.59f, 2.14f, 2.30f, 2.65f, 2.92f, 3.16f, 3.50f };
     float w[4];
-    for (int i = 0; i < 4; ++i) w[i] = jmax (0.0f, 1.0f - std::abs (morph - (float) i));
+    bodyShares (p, w);
     std::vector<float> out;
     const float B = thick * (0.15f + 0.85f * pres) * 0.0012f;
     for (int k = 0; k < count; ++k)
@@ -408,9 +465,15 @@ void GlassView::paint (Graphics& g)
         const float sw = proc.param ("swell"), chl = proc.param ("chladni"), dr = proc.param ("drift"), rs = proc.param ("resonance");
         const float pr = proc.param ("pressure"), mo = proc.param ("moisture"), mp = proc.param ("morph");
         const float jl = proc.eff ("jacklvl"), cl = proc.eff ("comblvl"), pl = proc.eff ("pipelvl");
-        const float turn = proc.param ("barrels") > 0.5f ? (float) std::fmod (proc.uiPpq.load() * 0.125, 1.0) * MathConstants<float>::twoPi : 0.0f;
+        // the spindle turns at the bow speed (Franklin's treadle drove it at about one turn a second); with the
+        // barrels running the figure also follows their position. It swells a little with the sound.
+        const float dt = jlimit (0.0f, 0.1f, time - lastTime);
+        lastTime = time;
+        this->turn = std::fmod (this->turn + dt * (0.15f + 1.2f * proc.param ("bowspeed")), MathConstants<float>::twoPi);
+        const float turn = this->turn + (proc.param ("barrels") > 0.5f ? (float) std::fmod (proc.uiPpq.load() * 0.125, 1.0) * MathConstants<float>::twoPi : 0.0f);
+        const float swellK = 1.0f + 2.5f * jlimit (0.0f, 0.4f, jmax (proc.uiPeakL.load(), proc.uiPeakR.load()));
         const int k1 = jmax (2, roundToInt (sw) * 2), k2 = 3 + roundToInt (4.0f * chl);
-        const float a1 = 0.025f + 0.08f * dr, a2 = 0.015f + 0.06f * rs, twist = 0.04f + 0.25f * (pr - mo + 1.0f) * 0.5f;
+        const float a1 = (0.025f + 0.08f * dr) * swellK, a2 = (0.015f + 0.06f * rs) * swellK, twist = 0.04f + 0.25f * (pr - mo + 1.0f) * 0.5f;
         const float squ = jlimit (0.0f, 1.0f, mp - 2.0f), soft = jmax (0.0f, 1.0f - std::abs (mp - 1.0f));
         const float rIn = rimRadius (52), rOut = rimRadius (88);
         auto rosette = [&] (int lines, float r0, float r1, std::function<float (float, int)> f, Colour cl, float width)
@@ -454,10 +517,10 @@ void GlassView::paint (Graphics& g)
     // Each sounding note is drawn as its body: a glass rim bending in its mode (more nodes with the
     // Chladni setting, less bending when thicker), a mercury surface rippling at its stiffness, a spring
     // coiled round, a reed tongue swinging in its slot. Blends between materials are drawn between.
-    const float grit = proc.param ("grit"), morph = proc.param ("morph"), thick = proc.param ("thickness");
+    const float grit = proc.param ("grit"), thick = proc.param ("thickness");
     const float stiff = proc.param ("stiffness"), chl = proc.param ("chladni");
     float w[4];
-    for (int m = 0; m < 4; ++m) w[m] = jmax (0.0f, 1.0f - std::abs (morph - (float) m));
+    bodyShares (proc, w);
     for (size_t i = 0; i < vs.size(); ++i)
     {
         const auto& v = vs[i];
@@ -675,17 +738,28 @@ void BodyPanel::resized()
 {
     auto r = getLocalBounds().reduced (10, 0);
     r.removeFromTop (30);
-    tileArea = r.removeFromTop (92).toFloat();
+    tileArea = r.removeFromTop (102).toFloat();
     material.setBounds (r.removeFromTop (32));
     r.removeFromTop (6);
     auto lower = r.removeFromTop (5 * 32);
-    chladniArea = lower.removeFromLeft (140).withHeight (140).toFloat();
+    chladniArea = lower.removeFromLeft (140).withHeight (132).toFloat();
     lower.removeFromLeft (14);
     for (auto& row : rows) row->setBounds (lower.removeFromTop (32));
 }
 
+// the layer bar of body k: the level at which that body sounds whatever the Class setting
+Rectangle<float> BodyPanel::layerBar (int k) const
+{
+    const float w = (tileArea.getWidth() - 24.0f) / 4.0f;
+    return { tileArea.getX() + (w + 8.0f) * (float) k, tileArea.getY() + 88.0f, w, 12.0f };
+}
+
+static const char* layerIds[4] = { "laybell", "laymemb", "layrod", "laytongue" };
+
 void BodyPanel::mouseDown (const MouseEvent& e)
 {
+    for (int k = 0; k < 4; ++k)
+        if (layerBar (k).contains (e.position)) { dragging = 10 + k; beginP (proc.apvts, layerIds[k]); mouseDrag (e); return; }
     dragging = tileArea.withHeight (70.0f).contains (e.position) ? 1 : chladniArea.contains (e.position) ? 2 : 0;
     if (dragging == 1) { beginP (proc.apvts, "morph"); }
     if (dragging == 2) { beginP (proc.apvts, "chladni"); beginP (proc.apvts, "chexp"); }
@@ -701,6 +775,11 @@ void BodyPanel::mouseDrag (const MouseEvent& e)
         const float u = (e.position.x - tileArea.getX() - w * 0.5f) / (w + 8.0f);
         setP (proc.apvts, "morph", jlimit (0.0f, 3.0f, u));
     }
+    else if (dragging >= 10)
+    {
+        const auto b = layerBar (dragging - 10);
+        setP (proc.apvts, layerIds[dragging - 10], jlimit (0.0f, 1.0f, (e.position.x - b.getX()) / b.getWidth()));
+    }
     else if (dragging == 2)
     {
         setP (proc.apvts, "chexp", jmap (jlimit (0.0f, 1.0f, (e.position.x - chladniArea.getX()) / chladniArea.getWidth()), 1.4f, 2.4f));
@@ -713,6 +792,7 @@ void BodyPanel::mouseUp (const MouseEvent&)
 {
     if (dragging == 1) endP (proc.apvts, "morph");
     if (dragging == 2) { endP (proc.apvts, "chladni"); endP (proc.apvts, "chexp"); }
+    if (dragging >= 10) endP (proc.apvts, layerIds[dragging - 10]);
     dragging = 0;
 }
 
@@ -731,7 +811,8 @@ void BodyPanel::paint (Graphics& g)
     {
         auto t = Rectangle<float> (tileArea.getX() + (w + 8.0f) * (float) i, tileArea.getY(), w, 58.0f);
         drawWell (g, t);
-        const float wt = jmax (0.0f, 1.0f - std::abs (morph - (float) i)), op = jmax (0.22f, wt);
+        const float lay = proc.param (layerIds[i]);
+        const float wt = jmax (0.0f, 1.0f - std::abs (morph - (float) i), lay), op = jmax (0.22f, wt);
         const auto c = t.getCentre();
         // each body drawn in section, as in the period's treatises: one weight of line, one scale
         g.setColour (col::ink.withAlpha (op));
@@ -784,7 +865,15 @@ void BodyPanel::paint (Graphics& g)
         }
         label (g, names[i], { t.getX(), t.getBottom() + 4.0f, t.getWidth(), 14.0f }, Justification::centred,
                wt > 0.3f ? col::text : col::mid, sans (11.0f));
-        label (g, kinds[i], { t.getX(), t.getBottom() + 17.0f, t.getWidth(), 11.0f }, Justification::centred, col::label, sans (8.5f));
+        // the layer bar: hovered or held it names its level in place of the caption
+        const auto lb = layerBar (i);
+        const bool hot = lb.expanded (0.0f, 2.0f).contains (getMouseXYRelative().toFloat()) || dragging == 10 + i;
+        label (g, hot ? "Layer " + String (lay, 2) : String (kinds[i]), { t.getX(), t.getBottom() + 17.0f, t.getWidth(), 11.0f },
+               Justification::centred, hot ? col::text : col::label, sans (8.5f));
+        const float sy = lb.getCentreY();
+        g.setColour (col::slot);   g.fillRect (Rectangle<float> (lb.getX(), sy - 1.0f, lb.getWidth(), 2.0f));
+        g.setColour (col::accent); g.fillRect (Rectangle<float> (lb.getX(), sy - 1.0f, lb.getWidth() * lay, 2.0f));
+        g.setColour (col::index);  g.fillRect (Rectangle<float> (lb.getX() + lb.getWidth() * lay - 1.0f, sy - 4.0f, 2.0f, 8.0f));
     }
 
     drawWell (g, chladniArea);
@@ -853,17 +942,17 @@ void Module::mouseDown (const MouseEvent& e)
         return;
     }
     if (onAction && actionArea.contains (e.position)) { onAction(); repaint(); return; }
-    if (onGlyph && glyphArea.contains (e.position)) { glyphDrag = true; onGlyph ((e.position - glyphArea.getTopLeft()) / (glyphArea.getHeight() / 136.0f), 0); repaint(); }
+    if (onGlyph && glyphArea.contains (e.position)) { glyphDrag = true; onGlyph ((e.position - glyphArea.getTopLeft()) / glyphK(), 0); repaint(); }
 }
 
 void Module::mouseDrag (const MouseEvent& e)
 {
-    if (glyphDrag && onGlyph) { onGlyph ((e.position - glyphArea.getTopLeft()) / (glyphArea.getHeight() / 136.0f), 1); repaint(); }
+    if (glyphDrag && onGlyph) { onGlyph ((e.position - glyphArea.getTopLeft()) / glyphK(), 1); repaint(); }
 }
 
 void Module::mouseUp (const MouseEvent& e)
 {
-    if (glyphDrag && onGlyph) onGlyph ((e.position - glyphArea.getTopLeft()) / (glyphArea.getHeight() / 136.0f), 2);
+    if (glyphDrag && onGlyph) onGlyph ((e.position - glyphArea.getTopLeft()) / glyphK(), 2);
     glyphDrag = false;
 }
 
@@ -915,7 +1004,7 @@ void Module::paint (Graphics& g)
         label (g, title, { 28, 2, 200, 16 }, Justification::centredLeft, on ? col::text : col::mid, sans (11.0f, true));
         label (g, caption, { 28, 17, 200, 11 }, Justification::centredLeft, col::label, ital (8.5f));
     }
-    for (auto& r : rows) r->setAlpha (on ? 1.0f : 0.4f);
+    for (auto& r : rows) r->setSectionOn (on);
     powerArea = Rectangle<float> (6.0f, 2.0f, 30.0f + sans (11.0f, true).getStringWidthFloat (title), 26.0f);
     // the dice (randomise this section) and the undo arrow
     float right = (float) getWidth() - 12.0f;
@@ -963,9 +1052,9 @@ void Module::paint (Graphics& g)
         g.reduceClipRegion (glyphArea.toNearestInt());
         g.setOrigin (glyphArea.getTopLeft().toInt());
         // figures are drawn on a 136-unit-high plate and scaled evenly to the figure's height
-        const float k = glyphArea.getHeight() / 136.0f;
+        const float k = glyphK();
         g.addTransform (AffineTransform::scale (k));
-        drawGlyph (g, Rectangle<float> (0.0f, 0.0f, glyphArea.getWidth() / k, 136.0f));
+        drawGlyph (g, Rectangle<float> (0.0f, 0.0f, glyphArea.getWidth() / k, glyphArea.getHeight() / k));
         accentNow = col::ink;
         onColour = false;
     }
@@ -1299,14 +1388,14 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
         for (auto [id, l] : specs) m.addRow (std::make_unique<Row> (apvts, id, l));
     };
     fill (jacks, { { "jacklvl", "Level" }, { "choirs", "Choirs" }, { "pluckpos", "Position" }, { "quill", "Quill" }, { "buff", "Buff stop" } });
-    fill (comb,  { { "comblvl", "Level" }, { "combstyle", "Bells" }, { "tinehard", "Hardness" }, { "tinedecay", "Decay" } });
+    fill (comb,  { { "comblvl", "Tines" }, { "combstyle", "Bells" }, { "tinehard", "Hardness" }, { "tinedecay", "Decay" } });
     fill (pipes, { { "pipelvl", "Pipes" }, { "pipereg", "Register" }, { "pipeflue", "Flue" }, { "chiff", "Chiff" }, { "pedal", "Pedal 16ft" }, { "trumpet", "Trumpet" }, { "janissary", "Janissary" }, { "janinst", "Instrument" }, { "janmode", "Struck by" } });
     fill (noise, { { "acttype", "Action" }, { "actlvl", "Level" }, { "actvar", "Variation" }, { "bglvl", "Background" }, { "pedalnoise", "Pedal" } });
-    fill (room,  { { "mwidth", "Width" }, { "mdepth", "Depth" }, { "space", "Space" }, { "revmix", "Mix" }, { "revdecay", "Decay" }, { "roomtone", "Room tone" }, { "echotype", "Echo" }, { "echo", "Echo level" }, { "echodiv", "Echo sync" }, { "echotime", "Echo time" }, { "echowarp", "Echo warp" } });
+    fill (room,  { { "mwidth", "Width" }, { "mdepth", "Depth" }, { "space", "Space" }, { "revmix", "Mix" }, { "revdecay", "Decay" }, { "echotype", "Echo" }, { "echo", "Echo level" }, { "echodiv", "Echo sync" }, { "echotime", "Echo time" }, { "echowarp", "Echo warp" } });
     fill (sand,  { { "sand", "Level" }, { "grainms", "Grain size" }, { "density", "Density" }, { "scatter", "Scatter" }, { "gpitch", "Pitch" }, { "freeze", "Freeze" } });
     fill (pendulum, { { "pendamt", "Depth" }, { "pendrate", "Rate" }, { "pendlen", "Lower arm" }, { "pendswing", "Swing" } });
     fill (orrery, { { "orramt", "Depth" }, { "orryear", "Year" } });
-    fill (drone, { { "dronelvl", "Level" }, { "dronenote", "Note" }, { "droneoct", "Octave" }, { "dronefifth", "Fifth" }, { "dronewidth", "Width" }, { "dronedepth", "Depth" }, { "idle", "At rest" } });
+    fill (drone, { { "dronelvl", "Level" }, { "dronenote", "Note" }, { "droneoct", "Octave" }, { "dronefifth", "Fifth" }, { "dronewidth", "Width" }, { "dronedepth", "Depth" }, { "roomtone", "Room tone" }, { "idle", "At rest" } });
     fill (search, { { "searchdist", "Reach" }, { "keeproom", "Room" }, { "keepstops", "Stops" }, { "keeptuning", "Temperament" } });
 
     // the dice and the undo arrow on each section
@@ -1394,6 +1483,7 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
     for (Module* m : { &jacks, &comb, &pipes, &noise, &room, &sand, &pendulum, &orrery, &search, &drone }) { m->glyphH = 136; m->rowH = 26; }
     spindle.rowH = 26;
     room.glyphH = 112;
+    room.actualSize = true;
     barrels.rowH = 27; ark.rowH = 28;
 
     barrels.segmented = std::make_unique<Segmented> (StringArray { "Barrels", "Dice" }, roundToInt (p.param ("seqmode")));
@@ -1729,35 +1819,68 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
     };
     noise.drawGlyph = [this] (Graphics& g, Rectangle<float> r)
     {
-        // The mechanism's sounds as they happen after a key goes down (left) and comes up (right):
-        // each event at its time in milliseconds, its height the level, labelled with its pitch in Hz.
-        // The timings and pitches are those the model plays for each action.
-        struct Ev { float ms, hz, lvl; bool up; };
+        // The mechanism's own sounds as you play. Up: pitch, 100 Hz to 8 kHz on a log scale. Across: the
+        // last two seconds, now at the right. Each key leaves the knocks of its action at their pitches:
+        // filled when the key goes down, open when it comes up, wider when louder, scattered in pitch
+        // by Variation exactly as the model scatters them. The column at the right is one key's set.
+        struct Ev { float ms, hz, lvl, spread; bool up; };
         static const std::vector<Ev> acts[5] = {
-            { { 0, 4800, 0.25f, false }, { 4, 1150, 0.35f, false }, { 20, 210, 0.5f, false }, { 15, 420, 0.45f, true } },
-            { { 0, 760, 0.4f, false }, { 6, 640, 0.3f, false }, { 12, 115, 0.6f, false }, { 0, 260, 0.5f, true }, { 10, 1900, 0.15f, true } },
-            { { 0, 5200, 0.2f, false }, { 0, 7300, 0.12f, false }, { 9, 2300, 0.18f, false }, { 0, 6100, 0.1f, true } },
-            { { 0, 1200, 0.25f, false }, { 300, 2600, 0.25f, false } },
-            { { 0, 3400, 0.3f, false }, { 8, 1700, 0.25f, false }, { 0, 2900, 0.3f, true } } };
-        static const char* names[5] = { "Ruckers harpsichord, Antwerp", "Silbermann tracker organ", "Swiss cylinder movement", "Franklin's armonica", "Componium, Winkel" };
+            { { 0, 4800, .25f, .3f, false }, { 4, 1150, .35f, .25f, false }, { 20, 210, .5f, .2f, false }, { 15, 420, .45f, .25f, true } },
+            { { 0, 760, .4f, .3f, false }, { 6, 640, .3f, .3f, false }, { 12, 115, .6f, .15f, false }, { 0, 260, .5f, .2f, true }, { 10, 1900, .15f, .3f, true } },
+            { { 0, 5200, .2f, .35f, false }, { 0, 7300, .12f, .3f, false }, { 9, 2300, .18f, .3f, false }, { 0, 6100, .1f, .3f, true } },
+            { { 0, 1200, .25f, .3f, false }, { 320, 2600, .25f, 0, false }, { 0, 85, .4f, .2f, true } },
+            { { 0, 2400, .3f, .3f, false }, { 7, 3100, .15f, .25f, false }, { 14, 3100, .15f, .25f, false }, { 21, 3100, .15f, .25f, false },
+              { 0, 1700, .35f, .3f, true }, { 12, 240, .3f, .2f, true } } };
+        static const char* names[5] = { "Ruckers harpsichord, Antwerp", "Silbermann tracker organ, Freiberg", "Swiss cylinder movement", "Franklin's armonica", "Componium, Winkel" };
         const int t = jlimit (0, 4, roundToInt (proc.param ("acttype")));
-        const float base = 96.0f, x0 = 14.0f, mid = r.getCentreX(), x1 = r.getRight() - 14.0f, span = t == 3 ? 320.0f : 30.0f;
-        g.setColour (gk::faint ()); g.fillRect (Rectangle<float> (x0, base, x1 - x0, 1.0f)); g.fillRect (Rectangle<float> (mid, 18.0f, 1.0f, base - 18.0f));
-        label (g, "Key down", { x0, 4.0f, 80.0f, 11.0f }, Justification::centredLeft, gk::mid (), sans (8.5f));
-        label (g, "Key up", { mid + 6.0f, 4.0f, 80.0f, 11.0f }, Justification::centredLeft, gk::mid (), sans (8.5f));
-        for (const auto& e : acts[t])
+        const float lvl = proc.eff ("actlvl"), var = proc.param ("actvar");
+        const float x0 = 30.0f, legendW = 54.0f, x1 = r.getRight() - 10.0f - legendW, y0 = 10.0f, y1 = r.getBottom() - 30.0f;
+        auto Y = [&] (float hz) { return y1 - (y1 - y0) * std::log (jlimit (100.0f, 8000.0f, hz) / 100.0f) / std::log (80.0f); };
+        const double now = proc.uiClock.load(), window = 2.0;
+        auto X = [&] (double tt) { return x1 - (x1 - x0) * (float) ((now - tt) / window); };
+        for (float hz : { 100.0f, 1000.0f, 5000.0f })
         {
-            const float xa = e.up ? mid + 6.0f : x0 + 4.0f, xb = e.up ? x1 : mid - 6.0f;
-            const float x = xa + (xb - xa) * e.ms / span, h = 70.0f * e.lvl * (1.0f + proc.param ("actvar") * 0.0f);
-            g.setColour (acc()); g.fillRect (Rectangle<float> (x - 1.0f, base - h, 2.0f, h));
-            label (g, String ((int) e.hz), { x - 18.0f, base - h - 12.0f, 36.0f, 10.0f }, Justification::centred, gk::text (), sans (8.5f));
+            g.setColour (gk::faint ()); g.fillRect (Rectangle<float> (x0, std::round (Y (hz)), x1 - x0, 1.0f));
+            label (g, hz >= 1000.0f ? String ((int) hz / 1000) + "k" : String ((int) hz), { 2.0f, Y (hz) - 6.0f, 24.0f, 12.0f }, Justification::centredRight, gk::mid (), sans (8.5f));
         }
-        label (g, "0 to " + String ((int) span) + " ms", { x0, base + 4.0f, 100.0f, 11.0f }, Justification::centredLeft, gk::mid (), sans (8.5f));
-        label (g, names[t], { x0, 116.0f, r.getWidth() - 28.0f, 12.0f }, Justification::centredLeft, gk::mid (), sans (8.5f));
+        g.setColour (gk::faint ()); g.fillRect (Rectangle<float> (x1 + 6.0f, y0, 1.0f, y1 - y0));
+        // the played keys
+        auto mark = [&] (float x, float hz, float w, bool up, Colour c)
+        {
+            const auto m = Rectangle<float> (w, up ? 4.0f : 3.0f).withCentre ({ x, Y (hz) });
+            g.setColour (c);
+            if (up) g.drawRect (m, 1.0f); else g.fillRect (m);
+        };
+        for (int k = 0; k < HyaloProcessor::keyRing; ++k)
+        {
+            const auto e = proc.keyEvent (k);
+            if (e.note < 0 || now - e.t > window) break;
+            const float fade = 1.0f - (float) ((now - e.t) / window);
+            Random jr ((int64) (e.t * 48000.0) + e.note);   // each key its own scatter, held while it is drawn
+            const float vel = e.up ? 0.7f : jmax (0.3f, e.vel);
+            for (const auto& ev : acts[t])
+            {
+                if (ev.up != e.up) continue;
+                const float hz = ev.hz * (1.0f + var * ev.spread * (2.0f * jr.nextFloat() - 1.0f));
+                const double tt = e.t + ev.ms * 0.001;
+                if (tt > now) continue;
+                mark (X (tt), hz, 3.0f + 14.0f * ev.lvl * vel * jmax (0.15f, lvl), e.up, (lvl > 0.001f ? acc() : gk::mid ()).withAlpha (0.25f + 0.75f * fade));
+            }
+        }
+        // one key's set: down and up
+        label (g, "Down", { x1 + 8.0f, y1 + 2.0f, 26.0f, 11.0f }, Justification::centred, gk::mid (), sans (8.5f));
+        label (g, "Up", { x1 + 34.0f, y1 + 2.0f, 26.0f, 11.0f }, Justification::centred, gk::mid (), sans (8.5f));
+        for (const auto& ev : acts[t])
+            mark (x1 + (ev.up ? 47.0f : 21.0f), ev.hz, 4.0f + 10.0f * ev.lvl, ev.up, gk::ink ());
+        label (g, "2 s", { x0, y1 + 2.0f, 30.0f, 11.0f }, Justification::centredLeft, gk::mid (), sans (8.5f));
+        label (g, "Now", { x1 - 30.0f, y1 + 2.0f, 30.0f, 11.0f }, Justification::centredRight, gk::mid (), sans (8.5f));
+        label (g, names[t], { x0, r.getBottom() - 15.0f, r.getWidth() - x0 - 10.0f, 12.0f }, Justification::centredLeft, gk::mid (), sans (8.5f));
     };
     room.drawGlyph = [this] (Graphics& g, Rectangle<float> r)
     {
-        // echogram of the chosen space: direct sound, early reflections, decay; the echo's repeats
+        // The space's answer to the last key, as it happens: the direct sound, the room's first
+        // reflections (the taps the model uses), the reverberant decay at Sabine's RT60 and the echo's
+        // repeats, on a square-root time axis to 2 s. A cursor runs from the key; what it has passed is lit.
         static const float ms[5][6] = { { 6, 9, 14, 19, 27, 36 }, { 3, 5, 8, 11, 15, 20 }, { 11, 22, 33, 44, 55, 66 }, { 15, 24, 33, 47, 61, 78 }, { 25, 41, 58, 79, 104, 135 } };
         static const float gn[5][6] = { { .5f, .42f, .36f, .3f, .22f, .16f }, { .55f, .48f, .4f, .32f, .26f, .2f }, { .5f, .45f, .4f, .35f, .3f, .26f },
                                         { .45f, .38f, .33f, .28f, .22f, .18f }, { .4f, .34f, .3f, .26f, .21f, .17f } };
@@ -1766,35 +1889,68 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
                                        "Thomaskirche, Leipzig", "St Paul's Cathedral, London, 1710" };
         static const float eT[4] = { 1.0f, 0.31f, 0.17f, 0.26f }, eFb[4] = { 0.38f, 0.62f, 0.86f, 0.66f };
         const int sp = jlimit (0, 5, roundToInt (proc.param ("space"))), et = jlimit (0, 3, roundToInt (proc.param ("echotype")));
-        const float mix = proc.param ("revmix"), decay = proc.param ("revdecay"), echo = proc.param ("echo"), etime = proc.param ("echotime");
+        const float mix = proc.eff ("revmix"), decay = proc.param ("revdecay"), echo = proc.eff ("echo"), etime = proc.param ("echotime");
         const float t60 = sp == 0 ? decay : t60s[sp] * decay / 3.5f, span = 2000.0f;
-        // Sabine's reverberation time: the decay to one millionth of the sound's energy (-60 dB)
-        label (g, "RT60 " + String (t60, 1) + " s", { r.getRight() - 90.0f, 4.0f, 80.0f, 11.0f }, Justification::centredRight, gk::text (), sans (8.5f));
-        const float x0 = 12.0f, x1 = r.getRight() - 12.0f, base = 86.0f;
-        auto X = [&] (float tms) { return x0 + (x1 - x0) * std::sqrt (jmax (0.0f, tms) / span); };   // square-root time axis
-        g.setColour (gk::faint ()); g.drawHorizontalLine ((int) base, x0, x1);
-        g.setColour (gk::text ()); g.drawLine (x0, base, x0, base - 62.0f, 1.5f);
-        if (sp > 0)
-            for (int k = 0; k < 6; ++k) { g.setColour (acc()); g.drawLine (X (ms[sp - 1][k]), base, X (ms[sp - 1][k]), base - 56.0f * gn[sp - 1][k], 1.2f); }
-        Path env;
-        for (int i = 0; i <= 120; ++i)
+        // the cursor: time since the last key went down
+        float age = 1.0e9f, vel = 0.0f;
+        for (int k = 0; k < HyaloProcessor::keyRing; ++k)
         {
-            const float tms = span * (float) i / 120.0f, a = 50.0f * mix * std::pow (10.0f, -3.0f * tms / (t60 * 1000.0f));
-            if (i == 0) env.startNewSubPath (X (tms), base - a); else env.lineTo (X (tms), base - a);
+            const auto e = proc.keyEvent (k);
+            if (e.note < 0) break;
+            if (! e.up) { age = (float) ((proc.uiClock.load() - e.t) * 1000.0); vel = e.vel; break; }
         }
-        g.setColour (acc()); g.strokePath (env, PathStrokeType (1.2f));
+        const bool live = age < span;
+        auto lit = [&] (float tms) { return live && tms <= age; };
+        label (g, "RT60 " + String (t60, 1) + " s", { r.getRight() - 90.0f, 3.0f, 80.0f, 11.0f }, Justification::centredRight, gk::text (), sans (8.5f));
+        const float x0 = 12.0f, x1 = r.getRight() - 12.0f, base = r.getBottom() - 15.0f, hMax = base - 20.0f;
+        auto X = [&] (float tms) { return x0 + (x1 - x0) * std::sqrt (jmax (0.0f, tms) / span); };
+        g.setColour (gk::faint ()); g.fillRect (Rectangle<float> (x0, base, x1 - x0, 1.0f));
+        // reverberant decay: -60 dB in RT60 seconds, the area lit up to the cursor
+        const float scale = live ? 0.4f + 0.6f * vel : 1.0f;
+        Path env, area;
+        area.startNewSubPath (x0, base);
+        for (int i = 0; i <= 160; ++i)
+        {
+            const float tms = span * (float) i / 160.0f, a = hMax * 0.85f * mix * scale * std::pow (10.0f, -3.0f * tms / (t60 * 1000.0f));
+            if (i == 0) env.startNewSubPath (X (tms), base - a); else env.lineTo (X (tms), base - a);
+            if (lit (tms)) area.lineTo (X (tms), base - a);
+            else if (live && i > 0) { area.lineTo (X (tms), base); break; }
+        }
+        if (live) { area.closeSubPath(); g.setColour (acc().withAlpha (0.18f)); g.fillPath (area); }
+        g.setColour (acc().withAlpha (0.8f)); g.strokePath (env, PathStrokeType (1.2f));
+        // the direct sound and the reflections
+        g.setColour (live ? gk::text () : gk::ink ()); g.fillRect (Rectangle<float> (x0 - 0.75f, base - hMax, 1.5f, hMax));
+        if (sp > 0)
+            for (int k = 0; k < 6; ++k)
+            {
+                const float tms = ms[sp - 1][k], h = hMax * gn[sp - 1][k] * scale;
+                g.setColour (lit (tms) ? gk::text () : gk::ink ().withAlpha (0.6f));
+                g.fillRect (Rectangle<float> (X (tms) - 0.6f, base - h, 1.2f, h));
+            }
+        // the echo's repeats
         const float period = et == 0 ? etime : eT[et] * 1000.0f * etime / 380.0f;
         for (int k = 1; k <= 24 && echo > 0.01f; ++k)
         {
-            const float tms = period * (float) k, a = 44.0f * echo * std::pow (eFb[et], (float) (k - 1));
+            const float tms = period * (float) k, a = hMax * 0.75f * echo * scale * std::pow (eFb[et], (float) (k - 1));
             if (tms > span || a < 1.0f) break;
-            g.setColour (gk::mid ()); g.drawLine (X (tms), base, X (tms), base - a, 1.6f);
+            g.setColour (lit (tms) ? acc() : gk::mid ());
+            g.fillRect (Rectangle<float> (X (tms) - 1.0f, base - a, 2.0f, a));
         }
-        label (g, full[sp], { x0, 4.0f, x1 - x0, 12.0f }, Justification::centredLeft, gk::mid (), sans (8.5f));
-        label (g, "0", { x0, base + 2.0f, 20.0f, 12.0f }, Justification::centredLeft, gk::mid (), sans (8.5f));
-        label (g, "0.1", { X (100.0f) - 15.0f, base + 2.0f, 30.0f, 12.0f }, Justification::centred, gk::mid (), sans (8.5f));
-        label (g, "0.5", { X (500.0f) - 15.0f, base + 2.0f, 30.0f, 12.0f }, Justification::centred, gk::mid (), sans (8.5f));
-        label (g, "2 s", { x1 - 30.0f, base + 2.0f, 30.0f, 12.0f }, Justification::centredRight, gk::mid (), sans (8.5f));
+        if (live) { g.setColour (gk::text ()); g.fillRect (Rectangle<float> (X (age) - 0.5f, base - hMax - 2.0f, 1.0f, hMax + 6.0f)); }
+        for (auto [tms, txt] : { std::pair<float, const char*> { 0.0f, "0" }, { 100.0f, "0.1" }, { 500.0f, "0.5" }, { 1000.0f, "1" }, { 2000.0f, "2 s" } })
+            label (g, txt, { X (tms) - (tms == 0.0f ? 0.0f : tms == 2000.0f ? 30.0f : 15.0f), base + 2.0f, 30.0f, 11.0f },
+                   tms == 0.0f ? Justification::centredLeft : tms == 2000.0f ? Justification::centredRight : Justification::centred, gk::mid (), sans (8.5f));
+        // the key to the marks, each word in the colour of what it names
+        float lx = x0;
+        auto key = [&] (Colour c, const String& txt)
+        {
+            const float tw = (float) GlyphArrangement::getStringWidthInt (sans (8.5f), txt);
+            label (g, txt, { lx, 3.0f, tw + 2.0f, 11.0f }, Justification::centredLeft, c, sans (8.5f));
+            lx += tw + 10.0f;
+        };
+        key (gk::text (), "Reflections");
+        key (acc(), "Decay");
+        key (gk::mid (), "Echo");
     };
     sand.drawGlyph = [this] (Graphics& g, Rectangle<float> r)
     {
@@ -1956,7 +2112,7 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
     comb.onGlyph    = xy ("tinehard", "comblvl", 0.0f, 1.0f, glyphBox);
     pipes.onGlyph   = xy ("pipereg", "pipeflue", 0.0f, 2.0f, glyphBox);
     noise.onGlyph   = xy ("actvar", "actlvl", 0.0f, 1.0f, glyphBox);
-    room.onGlyph    = xy ("echotime", "echo", 40.0f, 1500.0f, glyphBox);
+    room.onGlyph    = xy ("echotime", "echo", 40.0f, 1500.0f, { 10.0f, 6.0f, 200.0f, 70.0f });
     sand.onGlyph    = xy ("scatter", "sand", 0.0f, 1.0f, glyphBox);
     pendulum.onGlyph = xy ("pendrate", "pendamt", 0.1f, 4.0f, glyphBox);
     orrery.onGlyph  = xy ("orryear", "orramt", 2.0f, 240.0f, glyphBox);
@@ -2047,6 +2203,9 @@ void HyaloEditor::timerCallback()
     pipes.repaint();
     noise.repaint();
     room.repaint();
+    for (Module* m : { &rail, &spindle, &casing, &jacks, &comb, &pipes, &noise, &room, &sand, &pendulum, &orrery, &drone, &search, &barrels, &ark })
+        for (auto& r : m->rows) r->refreshActive();
+    for (auto& r : body.rows) r->refreshActive();
     if (barrels.segmented != nullptr && barrels.segmented->selected != roundToInt (proc.param ("seqmode")))
         barrels.segmented->selected = roundToInt (proc.param ("seqmode"));
     const bool strict = proc.param ("strict") > 0.5f;

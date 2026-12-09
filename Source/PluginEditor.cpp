@@ -201,12 +201,13 @@ namespace hy
             else if (paramId == "dronefifth") v = x > 0.5f ? "On" : "Off";
             else if (paramId == "space") { static const char* sp[6] = { "Open", "Holywell", "Ambras", "Versailles", "Thomaskirche", "St Paul's" }; v = sp[jlimit (0, 5, roundToInt (x))]; }
             else if (paramId == "janmode") v = x < 0.5f ? "Keys" : "Barrels";
-            else if (paramId == "idle") v = x < 0.5f ? "Sound" : "Silence";
+            else if (paramId == "idle") v = x < 0.5f ? "Sounding" : "Silent";
+            else if (paramId == "keeproom" || paramId == "keepstops" || paramId == "keeptuning") v = x > 0.5f ? "Fixed" : "Thrown";
             else if (paramId == "florid") v = x < 0.5f ? "Simple" : "Florid";
             else if (paramId == "echotype") { static const char* et[4] = { "Plain", "St Paul's", "Simonetta", "Gol Gumbaz" }; v = et[jlimit (0, 3, roundToInt (x))]; }
             else if (paramId == "acttype") { static const char* at[5] = { "Ruckers", "Silbermann", "Swiss comb", "Franklin", "Componium" }; v = at[jlimit (0, 4, roundToInt (x))]; }
             else if (paramId == "choirs") v = x < 0.5f ? "1 " + String (CharPointer_UTF8 ("\xc3\x97")) + " 8 ft" : x < 1.5f ? "2 " + String (CharPointer_UTF8 ("\xc3\x97")) + " 8 ft" : String ("8 ft and 4 ft");
-            else if (paramId == "figures" || paramId == "sing" || paramId == "freeze" || paramId == "keeproom" || paramId == "keepstops" || paramId == "keeptuning") v = x > 0.5f ? "On" : "Off";
+            else if (paramId == "figures" || paramId == "sing" || paramId == "freeze" ) v = x > 0.5f ? "On" : "Off";
             else if (paramId == "trim") v = String (x, 1) + " dB";
             else if (paramId == "grainms") v = String (roundToInt (x)) + " ms";
             else if (paramId == "density") v = String (x, 1) + " /s";
@@ -1214,8 +1215,8 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
     fill (sand,  { { "sand", "Level" }, { "grainms", "Grain size" }, { "density", "Density" }, { "scatter", "Scatter" }, { "gpitch", "Pitch" }, { "freeze", "Freeze" } });
     fill (pendulum, { { "pendamt", "Depth" }, { "pendrate", "Rate" }, { "pendlen", "Lower arm" }, { "pendswing", "Swing" } });
     fill (orrery, { { "orramt", "Depth" }, { "orryear", "Year" } });
-    fill (drone, { { "dronelvl", "Level" }, { "dronenote", "Note" }, { "droneoct", "Octave" }, { "dronefifth", "Fifth" }, { "dronewidth", "Width" }, { "dronedepth", "Depth" }, { "idle", "When idle" } });
-    fill (search, { { "searchdist", "Distance" }, { "keeproom", "Keep room" }, { "keepstops", "Keep stops" }, { "keeptuning", "Keep tuning" } });
+    fill (drone, { { "dronelvl", "Level" }, { "dronenote", "Note" }, { "droneoct", "Octave" }, { "dronefifth", "Fifth" }, { "dronewidth", "Width" }, { "dronedepth", "Depth" }, { "idle", "At rest" } });
+    fill (search, { { "searchdist", "Reach" }, { "keeproom", "Room" }, { "keepstops", "Stops" }, { "keeptuning", "Temperament" } });
 
     // the dice and the undo arrow on each section
     auto snapshot = [this] (Module& m)

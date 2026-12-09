@@ -6,17 +6,17 @@
 
 namespace hy
 {
-    // Werner's Nomenclature of Colours (Syme, 1814): a Reddish Black (21) case, Greyish White (8)
+    // Werner's Nomenclature of Colours (Syme, 1814): a Reddish Black (21) case, French Grey (11)
     // panels, the figures under Olive Green (59) glass drawn in Greenish White (6), lettering in Ink
-    // Black (22). Sections in Aurora Red (86), Brownish Orange (79) and Scarlet Red (84); what is
+    // Black (22). Sections in Cochineal Red (95), Brownish Orange (79) and Scarlet Red (84); what is
     // selected in Arterial Blood Red (87).
     namespace col
     {
         const juce::Colour bg       { 0xff433635 };   // Reddish Black (21)
-        const juce::Colour raisedHi { 0xffe9e6d4 };
-        const juce::Colour raisedLo { 0xffe2ddc6 };   // Greyish White (8)
-        const juce::Colour inset    { 0xffd3ceb9 };
-        const juce::Colour slot     { 0xffbcb7a6 };
+        const juce::Colour raisedHi { 0xffbebeb3 };
+        const juce::Colour raisedLo { 0xffbebeb3 };   // French Grey (11)
+        const juce::Colour inset    { 0xffb1b0a5 };
+        const juce::Colour slot     { 0xff9c9b91 };
         const juce::Colour well     { 0xff67765b };   // Olive Green (59)
         const juce::Colour ink      { 0xfff2ebcd };   // Greenish White (6)
         const juce::Colour wText    { 0xfff2ebcd };
@@ -25,9 +25,9 @@ namespace hy
         const juce::Colour text     { 0xff252024 };   // Ink Black (22)
         const juce::Colour label    { 0xff544f4c };
         const juce::Colour mid      { 0xff847e75 };
-        const juce::Colour faint    { 0xffb3ae9e };
+        const juce::Colour faint    { 0xffa3a298 };
         const juce::Colour edge     { 0xff2a2120 };
-        const juce::Colour accent   { 0xffcd6d57 };   // Aurora Red (86)
+        const juce::Colour accent   { 0xff7a4848 };   // Cochineal Red (95)
         const juce::Colour glass    { 0xfff2ebcd };
         const juce::Colour mark     { 0xff711518 };   // Arterial Blood Red (87)
         const juce::Colour index    { 0xff252024 };
@@ -241,6 +241,7 @@ private:
     float time = 0.0f;
     bool lastStrict = true;
     std::vector<juce::Point<float>> trace;
+    float spinAngle = 0.0f;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (HyaloEditor)
 };

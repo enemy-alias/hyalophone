@@ -29,7 +29,7 @@ namespace hy
 
     Font sans (float h, bool bold) { return Font (FontOptions (face (bold ? 1 : 0)).withHeight (h * (bold ? 1.3f : 1.18f))); }
     Font mono (float h)            { return Font (FontOptions (face (0)).withHeight (h * 1.18f)); }
-    Font ital (float h)            { return Font (FontOptions (face (2)).withHeight (h * 1.18f)); }
+    Font ital (float h)            { return Font (FontOptions (face (0)).withHeight (h * 1.18f)); }
 
     static Colour accentNow = col::ink;
     static bool onColour = false;
@@ -43,33 +43,37 @@ namespace hy
     }
 
     // a lacquered panel, raised from the case: shadow below, light along the top edge
-    void drawRaised (Graphics& g, Rectangle<float> r)
+    // a plate set into the case: a machined bevel (light above and left, dark below and right) and an
+    // engraved inner rule, as on an instrument maker's brass or a printed plate's border
+    static void bevel (Graphics& g, Rectangle<float> r, bool raised)
     {
-        Path p; p.addRoundedRectangle (r, 3.0f);
-        DropShadow (Colours::black.withAlpha (0.35f), 8, { 0, 3 }).drawForPath (g, p);
-        g.setGradientFill (ColourGradient (col::raisedHi, r.getX(), r.getY(), col::raisedLo, r.getX(), r.getBottom(), false));
-        g.fillPath (p);
-        g.setColour (col::edge); g.strokePath (p, PathStrokeType (1.0f));
-        g.setColour (Colours::white.withAlpha (0.45f));
-        g.fillRect (Rectangle<float> (r.getX() + 3.0f, r.getY() + 1.0f, r.getWidth() - 6.0f, 1.0f));
+        const auto lit = Colours::white.withAlpha (raised ? 0.55f : 0.18f), shade = Colours::black.withAlpha (raised ? 0.35f : 0.45f);
+        g.setColour (raised ? lit : shade);
+        g.fillRect (Rectangle<float> (r.getX(), r.getY(), r.getWidth(), 1.0f));
+        g.fillRect (Rectangle<float> (r.getX(), r.getY(), 1.0f, r.getHeight()));
+        g.setColour (raised ? shade : lit);
+        g.fillRect (Rectangle<float> (r.getX(), r.getBottom() - 1.0f, r.getWidth(), 1.0f));
+        g.fillRect (Rectangle<float> (r.getRight() - 1.0f, r.getY(), 1.0f, r.getHeight()));
     }
 
-    // a figure under glass, sunk into the panel: dark rim above, light lip below, a sheen across the top
+    void drawRaised (Graphics& g, Rectangle<float> r)
+    {
+        g.setColour (col::raisedLo); g.fillRect (r);
+        bevel (g, r, true);
+        if (r.getHeight() > 60.0f)
+        {
+            // the engraved rule frames the plate below its title band
+            g.setColour (col::text.withAlpha (0.22f));
+            g.drawRect (r.reduced (4.0f).withTrimmedTop (26.0f), 1.0f);
+        }
+    }
+
     static void glassOver (Graphics& g, Rectangle<float> r, Colour tint)
     {
-        Path p; p.addRoundedRectangle (r, 2.0f);
-        g.setColour (Colours::white.withAlpha (0.07f));
-        g.fillRect (Rectangle<float> (r.getX() + 2.0f, r.getBottom(), r.getWidth() - 4.0f, 1.0f));
-        g.setColour (col::well); g.fillPath (p);
-        if (! tint.isTransparent()) { g.setColour (tint); g.fillPath (p); }
-        Graphics::ScopedSaveState ss (g);
-        g.reduceClipRegion (p);
-        g.setGradientFill (ColourGradient (Colours::black.withAlpha (0.8f), r.getX(), r.getY(), Colours::transparentBlack, r.getX(), r.getY() + 9.0f, false));
-        g.fillRect (r.withHeight (9.0f));
-        g.setGradientFill (ColourGradient (Colours::white.withAlpha (0.055f), r.getX(), r.getY(), Colours::transparentWhite, r.getX() + r.getWidth() * 0.35f, r.getY() + r.getHeight() * 0.6f, false));
-        Path sheen; sheen.addTriangle (r.getX(), r.getY(), r.getX() + r.getWidth() * 0.7f, r.getY(), r.getX(), r.getY() + r.getHeight() * 0.8f);
-        g.fillPath (sheen);
-        g.setColour (Colours::black); g.strokePath (p, PathStrokeType (1.0f));
+        g.setColour (col::well); g.fillRect (r);
+        if (! tint.isTransparent()) { g.setColour (tint); g.fillRect (r); }
+        bevel (g, r.expanded (1.0f), false);
+        g.setColour (col::ink.withAlpha (0.12f)); g.drawRect (r.reduced (3.0f), 1.0f);
     }
 
     void drawWell (Graphics& g, Rectangle<float> r) { glassOver (g, r, Colours::transparentBlack); }
@@ -77,21 +81,16 @@ namespace hy
     // a control field set into the panel: shadow along its top edge
     static void drawInset (Graphics& g, Rectangle<float> r)
     {
-        Path p; p.addRoundedRectangle (r, 2.0f);
-        g.setColour (col::inset); g.fillPath (p);
-        Graphics::ScopedSaveState ss (g); g.reduceClipRegion (p);
-        g.setGradientFill (ColourGradient (Colours::black.withAlpha (0.22f), r.getX(), r.getY(), Colours::transparentBlack, r.getX(), r.getY() + 5.0f, false));
-        g.fillRect (r.withHeight (5.0f));
-        g.setColour (Colours::black.withAlpha (0.2f)); g.strokePath (p, PathStrokeType (1.0f));
+        g.setColour (col::inset); g.fillRect (r);
+        bevel (g, r, false);
     }
 
     // a brass face: what is selected, or pressed
     static void drawSelected (Graphics& g, Rectangle<float> b)
     {
         // pressed in: sunk below the panel, marked underneath in vermilion
-        Path p; p.addRoundedRectangle (b, 2.0f);
-        g.setColour (col::raisedHi.brighter (0.15f)); g.fillPath (p);
-        g.setColour (Colours::black.withAlpha (0.25f)); g.strokePath (p, PathStrokeType (1.0f));
+        g.setColour (col::raisedLo); g.fillRect (b);
+        bevel (g, b, true);
         g.setColour (col::mark); g.fillRect (Rectangle<float> (b.getX() + 6.0f, b.getBottom() - 3.0f, b.getWidth() - 12.0f, 2.0f));
     }
 
@@ -127,6 +126,8 @@ namespace hy
         const bool hot = s.isMouseOverOrDragging();
         g.setColour (Colours::white.withAlpha (0.06f)); g.fillRect (Rectangle<float> (x0, cy + 2.0f, x1 - x0, 1.0f));
         g.setColour (col::slot); g.fillRect (Rectangle<float> (x0, cy - 1.5f, x1 - x0, 3.0f));
+        g.setColour (Colours::black.withAlpha (0.35f)); g.fillRect (Rectangle<float> (x0, cy - 1.5f, x1 - x0, 1.0f));
+        g.setColour (Colours::white.withAlpha (0.35f)); g.fillRect (Rectangle<float> (x0, cy + 1.5f, x1 - x0, 1.0f));
         if (s.isEnabled()) { g.setColour (accent.withAlpha (hot ? 1.0f : 0.85f)); g.fillRect (Rectangle<float> (x0, cy - 1.5f, px - x0, 3.0f)); }
         g.setColour (col::faint);
         for (int i = 0; i <= 10; ++i)
@@ -135,7 +136,6 @@ namespace hy
             g.fillRect (Rectangle<float> (tx, cy + 4.0f, 1.0f, (i % 5 == 0) ? 3.0f : 1.5f));
         }
         auto idx = Rectangle<float> (std::round (px) - 1.5f, cy - 6.0f, 3.0f, 12.0f);
-        g.setColour (Colours::white.withAlpha (0.5f)); g.fillRect (idx.translated (1.0f, 0.0f));
         g.setColour (hot ? col::mark : col::index); g.fillRect (idx);
     }
 
@@ -177,14 +177,14 @@ namespace hy
 
     void Row::resized()
     {
-        if (stacked) slider.setBounds (getLocalBounds().withTrimmedTop (15));
+        if (stacked) slider.setBounds (getLocalBounds().withTrimmedTop (13));
         else         slider.setBounds (getLocalBounds().withTrimmedLeft (labelWidth).withTrimmedRight (valueWidth + 4));
     }
 
     void Row::paint (Graphics& g)
     {
         auto r = getLocalBounds().toFloat();
-        auto top = stacked ? r.withHeight (16.0f) : r;
+        auto top = stacked ? r.withHeight (14.0f) : r;
         hy::label (g, label, stacked ? top : r.withWidth ((float) labelWidth), Justification::centredLeft, col::label, sans (11.0f));
         String v = staticValue;
         if (param != nullptr)
@@ -202,6 +202,7 @@ namespace hy
             else if (paramId == "space") { static const char* sp[6] = { "Open", "Holywell", "Ambras", "Versailles", "Thomaskirche", "St Paul's" }; v = sp[jlimit (0, 5, roundToInt (x))]; }
             else if (paramId == "janmode") v = x < 0.5f ? "Keys" : "Barrels";
             else if (paramId == "idle") v = x < 0.5f ? "Sound" : "Silence";
+            else if (paramId == "florid") v = x < 0.5f ? "Simple" : "Florid";
             else if (paramId == "echotype") { static const char* et[4] = { "Plain", "St Paul's", "Simonetta", "Gol Gumbaz" }; v = et[jlimit (0, 3, roundToInt (x))]; }
             else if (paramId == "acttype") { static const char* at[5] = { "Ruckers", "Silbermann", "Swiss comb", "Franklin", "Componium" }; v = at[jlimit (0, 4, roundToInt (x))]; }
             else if (paramId == "choirs") v = x < 0.5f ? "1 " + String (CharPointer_UTF8 ("\xc3\x97")) + " 8 ft" : x < 1.5f ? "2 " + String (CharPointer_UTF8 ("\xc3\x97")) + " 8 ft" : String ("8 ft and 4 ft");
@@ -321,8 +322,9 @@ void GlassView::paint (Graphics& g)
     drawWell (g, wellR);
     int sounding = 0;
     for (size_t i = 0; i < HyaloProcessor::numVoices; ++i) if (proc.uiNote[i].load() >= 0) ++sounding;
-    label (g, "Glass", { 12, 2, 200, 16 }, Justification::centredLeft, col::text, sans (11.0f, true));
-    label (g, String (sounding) + (sounding == 1 ? " bowl sounding" : " bowls sounding"), { 12, 17, 200, 11 }, Justification::centredLeft, col::label, ital (8.5f));
+    label (g, "Armonica", { 12, 2, 200, 16 }, Justification::centredLeft, col::text, sans (11.0f, true));
+    label (g, "Franklin, London, 1761", { 12, 17, 200, 11 }, Justification::centredLeft, col::label, ital (8.5f));
+    juce::ignoreUnused (sounding);
     Graphics::ScopedSaveState save (g);
     g.reduceClipRegion (wellR.toNearestInt());
     g.setOrigin (wellR.getTopLeft().toInt());
@@ -445,7 +447,7 @@ void GlassView::paint (Graphics& g)
     g.setColour (col::wFaint); g.drawHorizontalLine (36, tx, tx + 360.0f);
     static const char* names[12] = { "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" };
     if (vs.empty())
-        label (g, "No bowl sounding", { tx, 46, 200, 14 }, Justification::centredLeft, col::wMid, sans (11.0f));
+        label (g, "No glass touched", { tx, 46, 200, 14 }, Justification::centredLeft, col::wMid, sans (11.0f));
     for (size_t i = 0; i < vs.size(); ++i)
     {
         const auto& v = vs[i];
@@ -520,7 +522,7 @@ static double besselJ (int nu, double x)
 }
 
 BodyPanel::BodyPanel (HyaloProcessor& p)
-    : proc (p), material (p.apvts, "morph", "Material")
+    : proc (p), material (p.apvts, "morph", "Body")
 {
     addAndMakeVisible (material);
     material.setStacked (true);
@@ -569,19 +571,19 @@ void BodyPanel::updateFigure()
     {
         const double k = besselZero (n, 2);
         U = [n, k] (double x, double y) { return besselJ (n, k * std::sqrt (x * x + y * y)) * std::cos (n * std::atan2 (y, x)); };
-        figureText = "Bell: " + String (n) + " diameters, 1 circle";
+        figureText = "Chladni figure, " + String (n) + " nodal diameters";
     }
     else if (mat == 1)
     {
         const double k = besselZero (0, rings + 1);
         U = [k] (double x, double y) { return besselJ (0, k * std::sqrt (x * x + y * y)); };
-        figureText = "Membrane, " + String (rings) + (rings == 1 ? " nodal circle" : " nodal circles");
+        figureText = "Chladni figure, " + String (rings) + (rings == 1 ? " nodal circle" : " nodal circles");
     }
     else if (mat == 2)
     {
         U = [coilNodes] (double x, double y) { return std::cos (coilNodes * 0.5 * std::atan2 (y, x)); };
         inside = [] (double x, double y) { const double r = std::sqrt (x * x + y * y); return std::abs (r - 0.68) < 0.12; };
-        figureText = "Coil, " + String (coilNodes) + " nodes";
+        figureText = "Gong, " + String (coilNodes) + " nodes";
     }
     else
     {
@@ -589,7 +591,7 @@ void BodyPanel::updateFigure()
         const int m = jlimit (1, 3, reedMode) - 1;
         U = [m] (double x, double) { const double u = (x + 0.9) / 1.8 * bl[m]; return std::cosh (u) - std::cos (u) - sg[m] * (std::sinh (u) - std::sin (u)); };
         inside = [] (double x, double y) { return std::abs (x) < 0.9 && std::abs (y) < 0.32; };
-        figureText = "Reed tongue: mode " + String (m + 1);
+        figureText = "Reed tongue, mode " + String (m + 1);
     }
     Random rnd (11);
     for (int i = 0; i < 60000 && sand.size() < 900; ++i)
@@ -655,62 +657,66 @@ void BodyPanel::mouseUp (const MouseEvent&)
 void BodyPanel::paint (Graphics& g)
 {
     drawRaised (g, getLocalBounds().toFloat());
-    label (g, "Body", { 12, 2, 200, 16 }, Justification::centredLeft, col::text, sans (11.0f, true));
-    label (g, "The material of the bowls", { 12, 17, 200, 11 }, Justification::centredLeft, col::label, ital (8.5f));
+    label (g, "Sounding body", { 12, 2, 200, 16 }, Justification::centredLeft, col::text, sans (11.0f, true));
+    label (g, "Chladni, Entdeckungen, 1787", { 12, 17, 200, 11 }, Justification::centredLeft, col::label, ital (8.5f));
 
     const float morph = proc.param ("morph");
     const float w = (tileArea.getWidth() - 24.0f) / 4.0f;
-    static const char* names[4] = { "Glass", "Mercury", "Spring", "Free reed" };
+    static const char* names[4] = { "Armonica glass", "Water glass", "Clock gong", "Free reed" };
     for (int i = 0; i < 4; ++i)
     {
         auto t = Rectangle<float> (tileArea.getX() + (w + 8.0f) * (float) i, tileArea.getY(), w, 70.0f);
         drawWell (g, t);
         const float wt = jmax (0.0f, 1.0f - std::abs (morph - (float) i)), op = jmax (0.22f, wt);
         const auto c = t.getCentre();
+        // each body drawn in section, as in the period's treatises: one weight of line, one scale
         g.setColour (col::ink.withAlpha (op));
+        const PathStrokeType line (1.2f);
         if (i == 0)
         {
-            // Franklin's armonica in elevation: graduated bowls nested on one spindle
-            g.setColour (col::ink.withAlpha (op * 0.5f));
-            g.fillRect (Rectangle<float> (c.x - 36.0f, c.y - 0.5f, 72.0f, 1.0f));
-            g.setColour (col::ink.withAlpha (op));
-            for (int k = 0; k < 6; ++k)
-            {
-                const float xr = c.x - 26.0f + 10.0f * (float) k, hgt = 26.0f - 3.0f * (float) k;
-                Path bowl;
-                bowl.startNewSubPath (xr, c.y - hgt * 0.5f);
-                bowl.cubicTo (xr - 7.0f, c.y - hgt * 0.5f, xr - 7.0f, c.y + hgt * 0.5f, xr, c.y + hgt * 0.5f);
-                g.strokePath (bowl, PathStrokeType (1.2f));
-                g.fillRect (Rectangle<float> (xr - 0.5f, c.y - hgt * 0.5f, 1.0f, hgt));
-            }
+            // Franklin's glass: "as near as possible in the form of hemispheres, having each an open neck
+            // or socket in the middle" (1762), cut through its axis, threaded on the spindle
+            Path bowl;
+            bowl.startNewSubPath (c.x + 14.0f, c.y - 24.0f);
+            bowl.cubicTo (c.x - 22.0f, c.y - 24.0f, c.x - 22.0f, c.y + 24.0f, c.x + 14.0f, c.y + 24.0f);
+            g.strokePath (bowl, line);
+            g.fillRect (Rectangle<float> (c.x - 26.0f, c.y - 4.0f, 6.0f, 8.0f));              // the neck
+            g.setColour (col::ink.withAlpha (op * 0.55f));
+            g.fillRect (Rectangle<float> (c.x - 40.0f, c.y - 0.5f, 80.0f, 1.0f));            // the spindle
         }
         else if (i == 1)
         {
-            for (float z : { 2.405f, 5.520f, 8.654f }) g.strokePath (circle (c, 24.0f * z / 8.654f), PathStrokeType (1.25f));
+            // a stemmed water glass, tuned by its water: the bowl, the water line, the stem and foot
+            Path gl;
+            gl.startNewSubPath (c.x - 16.0f, c.y - 24.0f);
+            gl.quadraticTo (c.x - 16.0f, c.y + 6.0f, c.x, c.y + 8.0f);
+            gl.quadraticTo (c.x + 16.0f, c.y + 6.0f, c.x + 16.0f, c.y - 24.0f);
+            gl.startNewSubPath (c.x, c.y + 8.0f); gl.lineTo (c.x, c.y + 22.0f);
+            gl.startNewSubPath (c.x - 12.0f, c.y + 24.0f); gl.lineTo (c.x + 12.0f, c.y + 24.0f);
+            g.strokePath (gl, line);
+            g.setColour (col::ink.withAlpha (op * 0.55f));
+            g.fillRect (Rectangle<float> (c.x - 14.5f, c.y - 8.0f, 29.0f, 1.0f));            // the water line
         }
         else if (i == 2)
         {
-            Path front, back;
-            for (int k = 0; k < 7; ++k)
-                for (int h = 0; h < 2; ++h)
-                {
-                    Path& p = h ? back : front;
-                    for (int s = 0; s <= 24; ++s)
-                    {
-                        const float u = (float) k + (float) h * 0.5f + (float) s / 48.0f, th = u * MathConstants<float>::twoPi;
-                        const Point<float> q (c.x - 32.0f + u * 9.0f + 3.0f * std::sin (th), c.y - 16.0f * std::cos (th));
-                        if (s == 0) p.startNewSubPath (q); else p.lineTo (q);
-                    }
-                }
-            g.setColour (col::ink.withAlpha (op * 0.45f)); g.strokePath (back, PathStrokeType (0.9f));
-            g.setColour (col::ink.withAlpha (op));         g.strokePath (front, PathStrokeType (1.25f));
+            // a clock gong in plan: a steel wire wound flat, fixed at the centre, an Archimedean spiral
+            Path sp;
+            for (int k = 0; k <= 240; ++k)
+            {
+                const float th = (float) k / 240.0f * 4.0f * MathConstants<float>::twoPi, rr = 3.0f + 2.9f * th / MathConstants<float>::pi;
+                const Point<float> q (c.x + rr * std::cos (th), c.y + rr * std::sin (th));
+                if (k == 0) sp.startNewSubPath (q); else sp.lineTo (q);
+            }
+            g.strokePath (sp, line);
+            g.fillRect (Rectangle<float> (c.x - 2.0f, c.y - 2.0f, 4.0f, 4.0f));              // the block
         }
         else
         {
-            g.drawRect (Rectangle<float> (c.x - 32.0f, c.y - 7.0f, 64.0f, 14.0f), 1.1f);
-            Path tongue; tongue.startNewSubPath (c.x - 28.0f, c.y); tongue.lineTo (c.x + 12.0f, c.y);
-            tongue.quadraticTo (c.x + 22.0f, c.y, c.x + 28.0f, c.y - 6.0f);
-            g.strokePath (tongue, PathStrokeType (1.25f));
+            // a free reed in plan: the brass plate, its slot, and the tongue riveted at one end
+            g.drawRect (Rectangle<float> (c.x - 36.0f, c.y - 12.0f, 72.0f, 24.0f), 1.2f);
+            g.drawRect (Rectangle<float> (c.x - 26.0f, c.y - 4.0f, 52.0f, 8.0f), 1.0f);
+            g.fillRect (Rectangle<float> (c.x - 25.0f, c.y - 2.5f, 49.0f, 5.0f));
+            g.fillEllipse (Rectangle<float> (3.0f, 3.0f).withCentre ({ c.x - 31.0f, c.y }));
         }
         label (g, names[i], { t.getX(), t.getBottom() + 4.0f, t.getWidth(), 14.0f }, Justification::centred,
                wt > 0.3f ? col::text : col::mid, sans (11.0f));
@@ -757,17 +763,17 @@ void Module::mouseDown (const MouseEvent& e)
         return;
     }
     if (onAction && actionArea.contains (e.position)) { onAction(); repaint(); return; }
-    if (onGlyph && glyphArea.contains (e.position)) { glyphDrag = true; onGlyph (e.position - glyphArea.getTopLeft(), 0); repaint(); }
+    if (onGlyph && glyphArea.contains (e.position)) { glyphDrag = true; onGlyph ((e.position - glyphArea.getTopLeft()) / (glyphArea.getHeight() / 136.0f), 0); repaint(); }
 }
 
 void Module::mouseDrag (const MouseEvent& e)
 {
-    if (glyphDrag && onGlyph) { onGlyph (e.position - glyphArea.getTopLeft(), 1); repaint(); }
+    if (glyphDrag && onGlyph) { onGlyph ((e.position - glyphArea.getTopLeft()) / (glyphArea.getHeight() / 136.0f), 1); repaint(); }
 }
 
 void Module::mouseUp (const MouseEvent& e)
 {
-    if (glyphDrag && onGlyph) onGlyph (e.position - glyphArea.getTopLeft(), 2);
+    if (glyphDrag && onGlyph) onGlyph ((e.position - glyphArea.getTopLeft()) / (glyphArea.getHeight() / 136.0f), 2);
     glyphDrag = false;
 }
 
@@ -782,17 +788,14 @@ Row& Module::addRow (std::unique_ptr<Row> row)
 
 void Module::resized()
 {
+    // every section the same: title band, a figure of one height, then rows of one height from the top
     auto r = getLocalBounds().reduced (12, 0);
     r.removeFromTop (30);
-    const int extras = (segmented ? 36 : 0) + (field ? 38 : 0) + 10;
-    const int n = (int) rows.size();
-    const int gh = jmin (glyphH, r.getHeight() - extras - n * 30 - 8);
-    glyphArea = r.removeFromTop (gh).toFloat();
-    if (segmented) { r.removeFromTop (10); segmented->setBounds (r.removeFromTop (26)); }
-    if (field)     { r.removeFromTop (10); field->setBounds (r.removeFromTop (28)); }
+    glyphArea = r.removeFromTop (jmin (133, roundToInt ((float) r.getWidth() / 1.618f))).toFloat();
     r.removeFromTop (8);
-    const int rh = n > 0 ? jlimit (30, 40, (r.getHeight() - 6) / n) : 0;
-    for (auto& row : rows) row->setBounds (r.removeFromTop (rh));
+    if (segmented) { segmented->setBounds (r.removeFromTop (26)); r.removeFromTop (8); }
+    if (field)     { field->setBounds (r.removeFromTop (28)); r.removeFromTop (8); }
+    for (auto& row : rows) row->setBounds (r.removeFromTop (26));
 }
 
 void Module::paint (Graphics& g)
@@ -805,10 +808,7 @@ void Module::paint (Graphics& g)
         const bool hot = powerParam != nullptr && isMouseOver() && powerArea.contains (getMouseXYRelative().toFloat());
         if (on)
         {
-            DropShadow (accent.withAlpha (hot ? 0.9f : 0.6f), 8, {}).drawForRectangle (g, stud.toNearestInt());
-            g.setGradientFill (ColourGradient (accent.brighter (0.5f), stud.getX(), stud.getY(), accent.darker (0.3f), stud.getX(), stud.getBottom(), false));
-            g.fillRect (stud);
-            g.setColour (Colours::white.withAlpha (0.5f)); g.fillRect (stud.withHeight (1.0f).reduced (1.0f, 0));
+            g.setColour (accent); g.fillRect (stud);
         }
         else
         {
@@ -871,7 +871,10 @@ void Module::paint (Graphics& g)
         Graphics::ScopedSaveState s (g);
         g.reduceClipRegion (glyphArea.toNearestInt());
         g.setOrigin (glyphArea.getTopLeft().toInt());
-        drawGlyph (g, glyphArea.withPosition (0, 0));
+        // figures are drawn on a 136-unit-high plate and scaled evenly to the figure's height
+        const float k = glyphArea.getHeight() / 136.0f;
+        g.addTransform (AffineTransform::scale (k));
+        drawGlyph (g, Rectangle<float> (0.0f, 0.0f, glyphArea.getWidth() / k, 136.0f));
         accentNow = col::ink;
         onColour = false;
     }
@@ -945,7 +948,7 @@ void HeaderBar::resized()
     starBox   = nextArrow.translated (-24, 0);
     saveBox   = { presetBox.getRight() + 6, cy, 50, h };
     throwBox  = { saveBox.getRight() + 6, cy, 40, h };
-    droneBox  = { throwBox.getRight() + 6, cy, 58, h };
+    droneBox  = { throwBox.getRight() + 6, cy, 74, h };
     meterBox  = { getWidth() - 16 - 96, cy, 96, h };
     abBox     = { meterBox.getX() - 14 - 112, cy, 112, h };
     tuningBox = { droneBox.getRight() + 12, cy, abBox.getX() - 12 - (droneBox.getRight() + 12), h };
@@ -1018,9 +1021,9 @@ void HeaderBar::paint (Graphics& g)
         drawRaised (g, droneBox.toFloat());
         if (droneBox.contains (mp)) { g.setColour (col::brass); g.drawRoundedRectangle (droneBox.toFloat().reduced (0.5f), 3.0f, 1.0f); }
         auto lamp = Rectangle<float> (8.0f, 8.0f).withCentre ({ (float) droneBox.getX() + 11.0f, (float) droneBox.getCentreY() });
-        if (dOn) { DropShadow (col::brassHi.withAlpha (0.8f), 6, {}).drawForRectangle (g, lamp.toNearestInt()); g.setColour (col::brassHi); g.fillRect (lamp); }
+        if (dOn) { g.setColour (col::brassHi); g.fillRect (lamp); }
         else     { g.setColour (Colour (0xff050506)); g.fillRect (lamp); g.setColour (col::mid); g.drawRect (lamp, 1.0f); }
-        label (g, "Drone", droneBox.toFloat().withTrimmedLeft (18), Justification::centred, dOn ? col::text : col::mid, sans (11.0f));
+        label (g, "Bourdon", droneBox.toFloat().withTrimmedLeft (16), Justification::centred, dOn ? col::text : col::mid, sans (11.0f));
     }
     drawInset (g, tuningBox.toFloat());
     static const char* keys[12] = { "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" };
@@ -1128,12 +1131,12 @@ void HeaderBar::mouseDown (const MouseEvent& e)
 //==============================================================================
 HyaloEditor::HyaloEditor (HyaloProcessor& p)
     : AudioProcessorEditor (&p), proc (p), header (p), glass (p), body (p),
-      rail (p.apvts, "Rail", "railon"), spindle (p.apvts, "Spindle", "spinon"), barrels (p.apvts, "Barrels", "barrels"),
+      rail (p.apvts, "Finger", "railon"), spindle (p.apvts, "Spindle", "spinon"), barrels (p.apvts, "Barrels", "barrels"),
       ark (p.apvts, "Ark", "arkon"), casing (p.apvts, "Case", "caseon"),
       jacks (p.apvts, "Jacks", "jackon"), comb (p.apvts, "Comb", "combon"), pipes (p.apvts, "Panharmonicon", "panon"),
       noise (p.apvts, "Action", "acton"), room (p.apvts, "Room", "roomon"),
       sand (p.apvts, "Sand", "sandon"), pendulum (p.apvts, "Pendulum", "pendon"), orrery (p.apvts, "Orrery", "orron"),
-      search (p.apvts, "Search", nullptr), drone (p.apvts, "Drone", "droneon")
+      search (p.apvts, "W" + String (CharPointer_UTF8 ("\xc3\xbc")) + "rfelspiel", nullptr), drone (p.apvts, "Bourdon", "droneon")
 {
     addAndMakeVisible (content);
     for (Component* c : allModules())
@@ -1141,22 +1144,22 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
     content.addAndMakeVisible (header);
     content.addAndMakeVisible (body);
 
-    // Aurora Red, Brownish Orange, Scarlet Red across each page (Werner 86, 79, 84)
+    // Cochineal Red, Brownish Orange, Scarlet Red across each page (Werner 95, 79, 84)
     const std::pair<Module*, uint32> pigments[] = {
-        { &rail, 0xffcd6d57 },
+        { &rail, 0xff7a4848 },
         { &spindle, 0xff92462f },
         { &barrels, 0xffb63e36 },
-        { &ark, 0xffcd6d57 },
+        { &ark, 0xff7a4848 },
         { &casing, 0xff92462f },
-        { &jacks, 0xffcd6d57 },
+        { &jacks, 0xff7a4848 },
         { &comb, 0xff92462f },
         { &pipes, 0xffb63e36 },
-        { &noise, 0xffcd6d57 },
+        { &noise, 0xff7a4848 },
         { &room, 0xff92462f },
-        { &sand, 0xffcd6d57 },
+        { &sand, 0xff7a4848 },
         { &pendulum, 0xff92462f },
         { &orrery, 0xffb63e36 },
-        { &drone, 0xffcd6d57 },
+        { &drone, 0xff7a4848 },
         { &search, 0xff92462f } };
     for (auto& pg : pigments) pg.first->accent = Colour (pg.second);
     header.onPage = [this] (int pg) { showPage (pg); };
@@ -1167,7 +1170,7 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
                           { "bowspeed", "Speed" }, { "attack", "Attack" }, { "release", "Release" } })
         rail.addRow (std::make_unique<Row> (apvts, id, l));
     for (auto [id, l] : { std::pair<const char*, const char*> { "resonance", "Resonance" }, { "drift", "Drift" }, { "driftrate", "Rate" },
-                          { "swell", "Overtone" }, { "overlvl", "Overtone lvl" }, { "third", "Third sound" } })
+                          { "swell", "Overtone" }, { "overlvl", "Overtone lvl" }, { "third", "Third sound" }, { "treadle", "Treadle" } })
         spindle.addRow (std::make_unique<Row> (apvts, id, l));
     for (auto [id, l] : { std::pair<const char*, const char*> { "case", "Case" }, { "bray", "Bray" }, { "glasslvl", "Glass" }, { "level", "Level" } })
         casing.addRow (std::make_unique<Row> (apvts, id, l));
@@ -1179,7 +1182,7 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
     };
     fill (jacks, { { "jacklvl", "Level" }, { "choirs", "Choirs" }, { "pluckpos", "Position" }, { "quill", "Quill" }, { "buff", "Buff stop" } });
     fill (comb,  { { "comblvl", "Level" }, { "tinehard", "Hardness" }, { "tinedecay", "Decay" } });
-    fill (pipes, { { "pipelvl", "Pipes" }, { "pipereg", "Register" }, { "pipeflue", "Flue" }, { "chiff", "Chiff" }, { "pedal", "Pedal 16ft" }, { "janissary", "Janissary" }, { "janmode", "Strike" } });
+    fill (pipes, { { "pipelvl", "Pipes" }, { "pipereg", "Register" }, { "pipeflue", "Flue" }, { "chiff", "Chiff" }, { "pedal", "Pedal 16ft" }, { "trumpet", "Trumpet" }, { "janissary", "Janissary" } });
     fill (noise, { { "acttype", "Action" }, { "actlvl", "Level" }, { "actvar", "Variation" }, { "bglvl", "Background" }, { "pedalnoise", "Pedal" } });
     fill (room,  { { "space", "Space" }, { "revmix", "Mix" }, { "revdecay", "Decay" }, { "roomtone", "Room tone" }, { "echotype", "Echo" }, { "echo", "Echo level" }, { "echotime", "Echo time" } });
     fill (sand,  { { "sand", "Level" }, { "grainms", "Grain size" }, { "density", "Density" }, { "scatter", "Scatter" }, { "gpitch", "Pitch" }, { "freeze", "Freeze" } });
@@ -1245,21 +1248,21 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
         };
     };
     using N = std::vector<std::pair<String, std::pair<const char*, float>>>;
-    rail.caption = "Franklin, 1761";
+    rail.caption = "Franklin, 1762";
     spindle.caption = "Franklin, 1761";
     barrels.caption = "Componium, 1821";
     ark.caption = "Kircher, 1650";
-    casing.caption = "The armonica's case";
+    casing.caption = "";
     jacks.caption = "Ruckers, Antwerp";
     comb.caption = "Favre, Geneva, 1796";
     pipes.caption = "Maelzel, Vienna, 1805";
-    noise.caption = "The mechanism heard";
-    room.caption = "Rooms of the period";
-    sand.caption = "Grains of sound";
+    noise.caption = "";
+    room.caption = "";
+    sand.caption = "";
     pendulum.caption = "Winkel, 1814";
     orrery.caption = "Rowley, 1712";
-    drone.caption = "Bourdon";
-    search.caption = "Würfelspiel, 1792";
+    drone.caption = "";
+    search.caption = "Simrock, Bonn, 1792";
     wire (rail, {}, {}); wire (spindle, {}, {}); wire (casing, { "thickness", "chladni", "chexp" }, {});
     wire (barrels, { "seqmode" }, N { { "Barrels, as in the Componium", { "seqmode", 0.0f } }, { "Dice, as in the Musikalisches W" + String (CharPointer_UTF8 ("\xc3\xbc")) + "rfelspiel", { "seqmode", 1.0f } },
                                     { "Repin the inner steps", { "!repin", 0.0f } } });
@@ -1307,7 +1310,7 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
     ark.field->onTextChange = [this] { proc.setArkText (ark.field->getText()); ark.repaint(); };
     ark.field->onCommit = [this] { proc.setArkText (ark.field->getText()); };
     ark.addAndMakeVisible (*ark.field);
-    for (auto [id, l] : { std::pair<const char*, const char*> { "strict", "Strict Latin" }, { "syllable", "Syllable" }, { "arkdepth", "Depth" }, { "sing", "Sing" } })
+    for (auto [id, l] : { std::pair<const char*, const char*> { "strict", "Strict Latin" }, { "florid", "Style" }, { "syllable", "Syllable" }, { "arkdepth", "Depth" }, { "sing", "Sing" } })
         ark.addRow (std::make_unique<Row> (apvts, id, l));
 
     // glyphs (220 x 136 wells)
@@ -1348,28 +1351,40 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
 
     spindle.drawGlyph = [this] (Graphics& g, Rectangle<float> r)
     {
-        const float drift = proc.param ("drift"), rate = proc.param ("driftrate");
-        static const char* names[3] = { "Material", "Pitch drift", "Overtone" };
-        for (int L = 0; L < 3; ++L)
+        // Franklin's arrangement in elevation: graduated bowls nested on an iron spindle, turned by the
+        // flywheel at the left. The flywheel's spokes turn at the bowing speed; the bowls' rims lean with
+        // drift; the bowl at the overtone's position is marked.
+        const float drift = proc.param ("drift"), speed = proc.param ("bowspeed"), tr = proc.param ("treadle");
+        const int ot = jlimit (2, 16, roundToInt (proc.param ("swell")));
+        const float cy = 64.0f, x0 = 62.0f, x1 = r.getRight() - 12.0f;
+        // spindle
+        g.setColour (gk::mid ()); g.fillRect (Rectangle<float> (x0 - 34.0f, cy - 1.0f, x1 - x0 + 34.0f, 2.0f));
+        // flywheel with six spokes
+        const Point<float> fc (x0 - 30.0f, cy);
+        spinAngle += 0.05f + 0.25f * speed * (1.0f + 0.5f * tr * std::sin (time * 5.3f));
+        g.setColour (gk::ink ()); g.strokePath (circle (fc, 22.0f), PathStrokeType (1.4f));
+        for (int k = 0; k < 6; ++k)
         {
-            const float y0 = 30.0f + 36.0f * (float) L;
-            Path p;
-            for (int x = 10; x <= 180; ++x)
-            {
-                const float u = (float) x / 22.0f + time * rate * 1.5f;
-                const int i0 = (int) std::floor (u);
-                auto rv = [L] (int i) { Random q ((int64) (i * 7919 + L * 104729)); return q.nextFloat(); };
-                const float f = u - (float) i0, s = f * f * (3.0f - 2.0f * f);
-                const float v = rv (i0) + (rv (i0 + 1) - rv (i0)) * s;
-                const Point<float> q ((float) x, y0 + 10.0f - 20.0f * (0.5f + (v - 0.5f) * (0.15f + 0.85f * drift)));
-                if (x == 10) p.startNewSubPath (q); else p.lineTo (q);
-            }
-            g.setColour (L == 0 ? gk::ink () : gk::mid ());
-            g.strokePath (p, PathStrokeType (1.25f));
-            label (g, names[L], { r.getRight() - 60, y0 - 4, 50, 12 }, Justification::centredRight, gk::mid (), sans (8.5f));
+            const float a2 = spinAngle + (float) k * MathConstants<float>::pi / 3.0f;
+            g.drawLine (fc.x, fc.y, fc.x + 22.0f * std::cos (a2), fc.y + 22.0f * std::sin (a2), 1.0f);
         }
+        // nested bowls, largest at the left, each a half-ellipse opening to the right
+        const int n = 9;
+        for (int k = 0; k < n; ++k)
+        {
+            const float bx = x0 + (x1 - x0 - 10.0f) * (float) k / (float) (n - 1);
+            const float hgt = 46.0f - 3.6f * (float) k;
+            const float lean = drift * 3.0f * std::sin (time * 0.8f + (float) k);
+            Path bowl;
+            bowl.startNewSubPath (bx + 8.0f + lean, cy - hgt);
+            bowl.quadraticTo (bx - 6.0f, cy - hgt, bx - 6.0f, cy);
+            bowl.quadraticTo (bx - 6.0f, cy + hgt, bx + 8.0f - lean, cy + hgt);
+            const bool mark = (k + 2) == ot;
+            g.setColour (mark ? acc() : gk::ink ().withAlpha (0.75f));
+            g.strokePath (bowl, PathStrokeType (mark ? 1.8f : 1.1f));
+        }
+        label (g, "Overtone " + String (ot), { x0 - 54.0f, 116.0f, 120.0f, 12.0f }, Justification::centredLeft, gk::mid (), sans (8.5f));
     };
-
     // Barrels, unrolled into one long strip, read left to right like a barrel turning:
     // top, the figure the barrels play on your held keys (Play keys on), sixteen steps, with the playhead;
     // below, the pins: sixteen columns (barrel A variations 1-8, then B 1-8), eight rows of what a pin
@@ -1514,9 +1529,8 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
         if (buff > 0.02f)
         {
             auto pad = Rectangle<float> (x0 + 8.0f, y - 16.0f, 22.0f, 12.0f + 4.0f * buff);
-            g.setColour (gk::ink ().withAlpha (0.25f + 0.6f * buff));
-            for (float hx = pad.getX(); hx < pad.getRight(); hx += 3.0f) g.drawLine (hx, pad.getY(), hx + 3.0f, pad.getBottom(), 0.8f);
-            g.drawRect (pad, 1.0f);
+            g.setColour (gk::ink ().withAlpha (0.15f + 0.5f * buff)); g.fillRect (pad);
+            g.setColour (gk::ink ()); g.drawRect (pad, 1.0f);
         }
         label (g, "Nut", { x0 - 6.0f, 112.0f, 40.0f, 12.0f }, Justification::centredLeft, gk::mid (), sans (8.5f));
         label (g, "Bridge", { x1 - 40.0f, 112.0f, 46.0f, 12.0f }, Justification::centredRight, gk::mid (), sans (8.5f));
@@ -1776,7 +1790,7 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
             const Point<float> q (x0 + (x1 - x0) * h.x, y1 - (y1 - y0) * h.y);
             if (i == 0) line.startNewSubPath (q); else line.lineTo (q);
         }
-        g.setColour (gk::faint ().brighter (0.3f)); g.strokePath (line, PathStrokeType (0.8f));
+
         for (size_t i = 0; i < proc.history.size(); ++i)
         {
             const auto& h = proc.history[i];

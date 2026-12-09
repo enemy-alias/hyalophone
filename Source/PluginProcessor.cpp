@@ -63,6 +63,9 @@ const std::vector<ParamDef>& HyaloProcessor::paramDefs()
         { "sing",       "",                   "Ark Sings",            0.0f,  1.0f,  0.0f,  -1.0f,  "",   false },
         { "janissary",  "Janissary",          "Janissary",            0.0f,  1.0f,  0.0f,  -1.0f,  "",   true  },
         { "janmode",    "",                   "Janissary Strike",     0.0f,  1.0f,  0.0f,  -1.0f,  "",   false },
+        { "trumpet",    "Trumpet",            "Trumpet",              0.0f,  1.0f,  0.0f,  -1.0f,  "",   true  },
+        { "treadle",    "",                   "Treadle",              0.0f,  1.0f,  0.0f,  -1.0f,  "",   false },
+        { "florid",     "",                   "Ark Style",            0.0f,  1.0f,  0.0f,  -1.0f,  "",   false },
         { "pendamt",    "",                   "Pendulum",             0.0f,  1.0f,  0.0f,  -1.0f,  "",   false },
         { "pendrate",   "",                   "Pendulum Rate",        0.1f,  4.0f,  1.0f,   1.0f,  "",   false },
         { "pendlen",    "",                   "Pendulum Arms",        0.3f,  2.0f,  1.0f,  -1.0f,  "",   false },
@@ -125,7 +128,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout HyaloProcessor::createLayout
         const juce::String pid (d.id);
         const bool stepped = pid == "temper" || pid == "homekey" || pid == "barrels" || pid == "seqmode" || pid == "every"
                           || pid == "gradus" || pid == "arkon" || pid == "strict" || pid == "syllable" || pid == "space"
-                          || pid == "acttype" || pid == "echotype" || pid == "janmode" || pid == "idle" || pid == "freeze" || pid == "keeproom" || pid == "keepstops" || pid == "keeptuning"
+                          || pid == "acttype" || pid == "echotype" || pid == "janmode" || pid == "idle" || pid == "florid" || pid == "freeze" || pid == "keeproom" || pid == "keepstops" || pid == "keeptuning"
                           || pid == "figures" || pid == "sing" || pid == "dronenote" || pid == "droneoct" || pid == "dronefifth"
                           || (pid.endsWith ("on") && pid != "arkon" && d.max == 1.0f && d.def == 1.0f);
         juce::NormalisableRange<float> range (d.min, d.max, stepped ? 1.0f : 0.0f);
@@ -213,6 +216,7 @@ HyaloProcessor::HyaloProcessor()
     cymbalZone = fxUI.get ("Cymbal Hit");
     triangleZone = fxUI.get ("Triangle Hit");
     hitVelZone = fxUI.get ("Hit Velocity");
+    cannonZone = fxUI.get ("Cannon Hit");
     for (const auto& d : paramDefs())
         if (*d.faustLabel != 0)
             if (auto* z = fxUI.get (d.faustLabel))
@@ -1275,6 +1279,17 @@ void HyaloProcessor::advanceMechanisms (int n)
 
     // per-chunk glide towards the barrel state
     const float k = 1.0f - std::exp (-(float) n / (float) (sr * 0.12));
+    // Franklin turned the spindle with a treadle and a mahogany flywheel weighted with lead: each stroke
+    // of the foot speeds the bowls, the flywheel carries them between strokes. About 50 strokes a minute.
+    if (const float tr = param ("treadle"); tr > 0.001f)
+    {
+        treadlePhase = std::fmod (treadlePhase + (double) n / sr * 0.85, 1.0);
+        const float ph = (float) treadlePhase;
+        const float push = std::pow (std::max (0.0f, std::sin (juce::MathConstants<float>::twoPi * ph)), 3.0f);
+        flywheel += (push - flywheel) * (float) n / (float) sr * 2.5f;
+        modTarget[mech::rSpeed] += tr * (0.6f * flywheel - 0.2f);
+        modTarget[mech::rPressure] += tr * 0.08f * push;
+    }
     for (int m = 0; m < numMods; ++m) modNow[(size_t) m] += (modTarget[(size_t) m] - modNow[(size_t) m]) * k;
 
     // the ark adds the syllable rhythm on top, without the glide
@@ -1302,6 +1317,16 @@ void HyaloProcessor::advanceMechanisms (int n)
                     const float press = arkSylAudio[i].longQ ? 0.22f * (1.0f - 0.25f * ph) : 0.18f * std::exp (-5.0f * ph) - 0.08f;
                     modNow[mech::rPressure] += depth * (press + (ph < 0.08f ? 0.1f : 0.0f));
                     modNow[mVowel] = depth * arkSylAudio[i].vowel;
+                    // Kircher's stylus floridus: a long syllable broken into four running notes, each
+                    // re-articulated, the vowel turning towards the next syllable's (a melisma)
+                    if (param ("florid") > 0.5f && arkSylAudio[i].longQ)
+                    {
+                        const float sub = std::fmod (ph * 4.0f, 1.0f);
+                        const int k = (int) (ph * 4.0f);
+                        modNow[mech::rPressure] += depth * 0.12f * std::exp (-8.0f * sub);
+                        const float nextV = arkSylAudio[(i + 1) % arkSylAudio.size()].vowel;
+                        modNow[mVowel] = depth * ((k % 2 == 1) ? 0.5f * (arkSylAudio[i].vowel + nextV) : arkSylAudio[i].vowel);
+                    }
                     uiSyllable.store ((int) i);
                     break;
                 }
@@ -1389,7 +1414,7 @@ void HyaloProcessor::strikePercussion (int note, float velocity)
 {
     if (eff ("janissary") < 0.001f || param ("janmode") > 0.5f) return;
     if (hitVelZone != nullptr) *hitVelZone = (FAUSTFLOAT) juce::jlimit (0.05f, 1.0f, velocity);
-    hit (note < 48 ? drumZone : note < 72 ? cymbalZone : triangleZone);
+    hit (note < 36 ? cannonZone : note < 48 ? drumZone : note < 72 ? cymbalZone : triangleZone);
 }
 
 void HyaloProcessor::janissary()

@@ -351,6 +351,7 @@ pedalAmt = stpG(hslider("[13]Pedal", 0, 0, 1, 0.001)) : si.smoo;
 actLvl   = stpG(hslider("[14]Action Level", 0, 0, 1, 0.001)) : si.smoo;
 actType  = stpG(hslider("[15]Action", 0, 0, 4, 1));
 actVar   = stpG(hslider("[16]Action Variation", 0.5, 0, 1, 0.001));
+trumpetL = stpG(hslider("[17]Trumpet", 0, 0, 1, 0.001)) : si.smoo;
 
 keyDown = gate > gate';            // one-sample trigger at note-on
 keyUp   = gate < gate';            // and at note-off
@@ -428,7 +429,9 @@ with {
 //----------------------------------------------------------------------------
 // Organ flue pipes: 16ft, 8ft and 4ft registers, stopped (odd partials) to open (all partials),
 // with the chiff of the edge tone at the attack. Pedal adds the 16ft to notes below C3.
-pipes = (sum(r, 3, reg(r)) * wind + chiff + breathN) : *(0.11*level)
+// The Panharmonicon's trumpet: a reed pipe, its brass tongue beating against the shallot, the bell
+// lifting a formant near 1.2 kHz; brighter the harder it is blown.
+pipes = (sum(r, 3, reg(r)) * wind + chiff + breathN + trumpet) : *(0.11*max(level, trumpetL))
 with {
   isBass = fT < 130.81;
   level  = max(pipeLvl, pedalAmt*isBass);
@@ -442,6 +445,8 @@ with {
   wind    = gate : si.smooth(ba.tau2pole(select2(gate > 0, 0.05, 0.02 + 0.04*(1.0 - pipeFlue) + 0.09*chiffAmt)));
   chiff   = burst(0.002, 0.025 + 0.1*chiffAmt)*no.noise : fi.resonbp(min(2.0*fT*(1.0 + pipeFlue), 0.4*ma.SR), 5.0, 1.0) : *(7.0*chiffAmt);
   breathN = no.noise : fi.lowpass(2, 2500.0) : *(0.12*chiffAmt*wind);
+  tongue  = os.sawtooth(fT) : fi.lowpass(2, min(1800.0 + 5000.0*gain, 0.4*ma.SR));
+  trumpet = (tongue*0.4 + (tongue : fi.resonbp(1200.0, 3.0, 1.0))*0.8 + (tongue : fi.resonbp(2600.0, 4.0, 1.0))*0.3) * wind * trumpetL * 1.4;
 };
 
 //----------------------------------------------------------------------------

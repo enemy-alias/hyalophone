@@ -177,6 +177,9 @@ private:
     FAUSTFLOAT* sustainZone = nullptr;
     FAUSTFLOAT* drumZone = nullptr;
     FAUSTFLOAT* hitVelZone = nullptr;
+    FAUSTFLOAT* cannonZone = nullptr;
+    double treadlePhase = 0.0;
+    float flywheel = 0.0f;
     FAUSTFLOAT* cymbalZone = nullptr;
     FAUSTFLOAT* triangleZone = nullptr;
     void playFigures();

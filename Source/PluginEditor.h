@@ -62,57 +62,67 @@ namespace hy
                                juce::Slider::SliderStyle, juce::Slider&) override;
     };
 
-    // A slider that follows the host's conventions: Option-click resets, Shift-drag moves in fine steps,
+    // A slider that follows the host's conventions: Option-click resets,
     // double-click opens the value for typing, right-click offers MIDI learn
     class RowSlider : public juce::Slider
     {
     public:
-        std::function<void()> onType, onMenu;
+        std::function<void()> onType, onMenu, onReset;
         void mouseDown (const juce::MouseEvent& e) override
         {
             if (e.mods.isPopupMenu()) { if (onMenu) onMenu(); return; }
+            if (e.mods.isAltDown()) { if (onReset) onReset(); return; }
             juce::Slider::mouseDown (e);
         }
         void mouseDoubleClick (const juce::MouseEvent&) override { if (onType) onType(); }
     };
 
-    // One labelled horizontal slider: label | track | value.
+    // One setting: its name and value on the first line; below, a scale of 0 to 10 for a continuous
+    // setting, or the steps with an arrow at each end for a setting with set positions.
     class Row : public juce::Component
     {
     public:
         Row (juce::AudioProcessorValueTreeState&, const juce::String& paramId, const juce::String& label);
-        Row (const juce::String& label, float value01, const juce::String& valueText); // not yet wired to the engine
         ~Row() override;
 
         void paint (juce::Graphics&) override;
         void resized() override;
-        void setColumns (int labelW, int valueW) { labelWidth = labelW; valueWidth = valueW; resized(); }
+        void setColumns (int, int) {}
         void setAccent (juce::Colour c) { look.accent = c; repaint(); }
-        void setStacked (bool s) { stacked = s; resized(); repaint(); }
+        void setStacked (bool) {}
         bool isChoice() const;
         void mouseDown (const juce::MouseEvent&) override;
+        void mouseUp (const juce::MouseEvent&) override;
         void mouseDoubleClick (const juce::MouseEvent&) override;
-        void paintOverChildren (juce::Graphics&) override;
         const juce::String& getParamId() const { return paramId; }
+        const juce::String& getLabel() const { return label; }
         void showMenu();
         void typeValue();
-        // a setting that cannot be heard in the present configuration is shown faint, with the reason in place of its value
+        // a setting that cannot be heard in the present configuration is shown faint, with what to change in place of its value
         void refreshActive();
         void setSectionOn (bool on) { if (on != sectionOn) { sectionOn = on; applyAlpha(); } }
+        juce::String movedByText() const;
+        juce::String inactiveText() const { return why; }
+        void limitSteps (int n) { steps = juce::jmin (steps, n); repaint(); }
 
     private:
         juce::AudioProcessorValueTreeState* state = nullptr;
-        juce::String label, staticValue, paramId, why;
+        juce::String label, paramId, why;
         RowSlider slider;
         RowLook look;
         std::unique_ptr<juce::TextEditor> entry;
-        std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> attachment;
+        std::unique_ptr<juce::ParameterAttachment> attachment;
         juce::RangedAudioParameter* param = nullptr;
-        int labelWidth = 64, valueWidth = 40;
-        bool stacked = false;   // name and value on one line, the full-width scale below
+        int steps = 0, stepLo = 0;     // stepped settings: how many steps, and the value of the first
+        int movedBy = 0;               // the mechanisms moving this setting now
+        int pressedSide = 0;
+        juce::uint32 pressedAt = 0;
         bool sectionOn = true;
-        static constexpr float choiceInset = 80.0f;   // where a stacked selection bar begins, the same in every section
-        void applyAlpha() { setAlpha ((sectionOn ? 1.0f : 0.4f) * (why.isEmpty() ? 1.0f : 0.45f)); }
+        int stepNow() const;
+        void setStep (int);
+        juce::Rectangle<float> stepArea() const;
+        juce::String valueText() const;
+        void applyAlpha() { setAlpha ((sectionOn ? 1.0f : 0.45f) * (why.isEmpty() ? 1.0f : 0.5f)); }
     };
 
     // Text field that only holds the keyboard while you are typing in it, so the host keeps musical typing
@@ -217,6 +227,15 @@ public:
     std::unique_ptr<hy::Segmented> segmented;
     std::unique_ptr<hy::ArkField> field;
     bool isOn() const;
+    std::function<bool()> isOnFn;          // when the module's on state is more than one switch
+    std::function<void (bool)> setOnFn;
+    std::function<bool()> inUse;           // on and acting on the sound now: the stud blinks with the tempo
+    std::function<float()> beatPhase;      // 0 to 1 over two beats of the host's tempo
+    juce::String help;                     // what the module does, for the help line
+    bool overTitle (juce::Point<float> p) const { return powerArea.contains (p); }
+    void paintOverChildren (juce::Graphics&) override;
+    int diceFace = 5, pressed = 0;         // pressed: 1 dice, 2 undo, 3 title, shown for a moment after the click
+    juce::uint32 pressedAt = 0;
     int glyphH = 136, rowH = 30;
     bool actualSize = false;   // the figure drawn at its own size, not scaled from the 136-unit plate
     float glyphK() const { return actualSize ? 1.0f : glyphArea.getHeight() / 136.0f; }
@@ -243,6 +262,7 @@ public:
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseDoubleClick (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
     void setMaster (int x);
     std::function<void (int)> onPage;
     std::function<void()> onUndo, onRedo;
@@ -253,7 +273,12 @@ public:
 private:
     void parameterChanged (const juce::String&, float) override;
     HyaloProcessor& proc;
-    juce::Rectangle<int> presetBox, prevArrow, nextArrow, tuningBox, abBox, meterBox, pageBox, throwBox, saveBox, droneBox, starBox;
+    juce::Rectangle<int> presetBox, prevArrow, nextArrow, tuningBox, abBox, aBox, bBox, blendBox, widthBox, depthBox, meterBox, pageBox, throwBox, saveBox, starBox;
+    juce::Rectangle<int> pressedBox;   // the key last pressed, drawn sunk for a moment
+    juce::uint32 pressedAt = 0;
+    int diceFace = 5;
+    void press (juce::Rectangle<int> b) { pressedBox = b; pressedAt = juce::Time::getMillisecondCounter(); }
+    void dragMini (const char* id, juce::Rectangle<int> box, int x);
     std::unique_ptr<juce::TextEditor> nameField;   // shown only while naming a preset to save
     void startNaming (bool search = false);
     void endNaming (bool save);

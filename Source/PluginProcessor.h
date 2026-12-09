@@ -105,7 +105,12 @@ public:
     int throwFolder = 0;
     static juce::StringArray folderNames();
     juce::String latinName();
-    std::array<std::atomic<float>, 10> uiMod {};   // the mechanisms' present offsets, for the controls they move
+    std::array<std::atomic<float>, 10> uiMod {};
+    std::array<std::atomic<int>, 10> uiModBy {};
+    bool keysActive() const;   // a key is down, or latched figures are playing (audio thread)
+    bool keysActiveUi() const; // the same, for the editor
+    std::atomic<bool> uiKeysHeld { false }, uiLatched { false };
+   // which mechanisms move each: 1 Barrels, 2 Pendulum, 4 Orrery, 8 Spindle treadle   // the mechanisms' present offsets, for the controls they move
     std::atomic<float> uiLufs { -70.0f };          // short-term loudness (BS.1770, 3 s)
     static juce::String sectionOf (const juce::String& id);
 private:
@@ -149,11 +154,12 @@ public:
     static const char* figureForState (int state);
 
 private:
-    struct Link { FAUSTFLOAT* zone; std::atomic<float>* value; int mod = -1; float lo = 0.0f, hi = 1.0f; std::atomic<float>* onFlag = nullptr; bool idleFollows = false; float fade = 1.0f; };
+    struct Link { FAUSTFLOAT* zone; std::atomic<float>* value; int mod = -1; float lo = 0.0f, hi = 1.0f; std::atomic<float>* onFlag = nullptr; bool idleFollows = false; float fade = 1.0f; bool whole = false; };
 
     // modulation targets: the eight barrel rows, then vowel and swell ratio
     enum { mVowel = mech::numRows, mSwell, numMods };
-    std::array<float, numMods> modNow {}, modTarget {};
+    std::array<float, numMods> modNow {}, modTarget {}, modSeen {};
+    std::array<int, numMods> modBy {};
     void advanceMechanisms (int numSamples);
     double pend[4] = { 1.6, 2.2, 0.0, 0.0 };  // theta1, theta2, omega1, omega2
     float lastSwing = -1.0f;

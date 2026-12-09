@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.5.0
+
+- Two pages. Instrument: the glasses, the body, then Finger, Drone, Jacks, Comb and Panharmonicon. Effects, time: Spindle, Case, Action, Room and Sand on one row; Orrery, Pendulum, Barrels, Ark and Würfelspiel on the other.
+- A module that is off is darkened. While a module acts on the sound, its square blinks every two beats of the project tempo. Click a module's name to switch it on or off; the Würfelspiel included.
+- Every continuous setting reads 0 to 10 in steps of 0.5. Settings with set positions (register, harmonic, semitones, note values, on and off) are steps chosen with the arrows or by clicking a step, and sound at whole steps.
+- New help text for every setting and module, in plain terms. Point at a module's name for what it does.
+- A setting that has no effect says what to change (for example "Raise Level").
+- A mechanism moving a setting is marked with a dot after the setting's name, and the help line names it. The second, moving index on the sliders is gone.
+- Width and Depth of the whole instrument are in the header.
+- A and B with a blend bar between them; Copy removed. Tuning menu titled Tuning, without the deviations list.
+- Module menus removed. Dice throw settings moved to the title menu. Maker-and-date captions removed.
+- Dice show a new face on each throw; keys sink while pressed.
+- The Würfelspiel plays Simrock's waltz on its own module; Barrels steps in turn or by dice.
+- The Ark sings, and the barrels strike the drum, only while keys are held. Running noise and room tone play only while you play, unless set to Always.
+- Keys and mechanisms keep separate voices, so a mechanism no longer restarts or releases a held key.
+- The note table shows only notes that can be heard, Hz to one decimal; the partials are one spectrum.
+
 ## 1.4.0
 
 ### Playing and editing

@@ -130,7 +130,7 @@ jobs:
           name: faustgen
           path: faustgen
       - name: Configure
-        run: cmake -B build -G "Visual Studio 17 2022" -A x64 -DORGANUM_BUILD=${{ github.run_number }} -DFAUST_PREGEN_DIR="${{ github.workspace }}/faustgen"
+        run: cmake -B build -A x64 -DORGANUM_BUILD=${{ github.run_number }} -DFAUST_PREGEN_DIR="${{ github.workspace }}/faustgen"
       - name: Build
         run: cmake --build build --config Release --target ORGANUM_VST3 -j 4
       - name: Package

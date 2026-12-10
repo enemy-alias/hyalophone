@@ -1,3 +1,4 @@
+#include <bitset>
 #include "Mechanisms.h"
 #include "Kircher.h"
 
@@ -204,7 +205,7 @@ namespace mech
                 {
                     uint8_t m = b == 1 ? (uint8_t) (1u << rMorph) : 0;
                     const int want = 2 + rnd.nextInt (2);
-                    while (__builtin_popcount (m) < want) m |= (uint8_t) (1u << rnd.nextInt (numRows));
+                    while ((int) std::bitset<8> (m).count() < want) m |= (uint8_t) (1u << rnd.nextInt (numRows));
                     if (b == 0) m &= (uint8_t) ~(1u << rMorph);
                     if (m == 0 || ! passesChecks (m)) continue;
                     if (m == pins[(size_t) (b * 8)] || m == pins[(size_t) (b * 8 + 7)] || m == pins[(size_t) (idx - 1)]) continue;

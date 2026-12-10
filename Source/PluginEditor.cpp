@@ -434,7 +434,7 @@ namespace hy
         entry->setBounds (getLocalBounds().withHeight (13).removeFromRight (48));
         addAndMakeVisible (*entry);
         entry->grabKeyboardFocus();
-        auto done = [this] (bool apply)
+        auto done = [this, safe = SafePointer<Row> (this)] (bool apply)
         {
             if (entry == nullptr) return;
             if (apply)
@@ -442,7 +442,7 @@ namespace hy
                 const float v = jlimit (0.0f, 10.0f, std::round (entry->getText().retainCharacters ("0123456789.").getFloatValue() * 2.0f) / 2.0f);
                 param->beginChangeGesture(); param->setValueNotifyingHost (v / 10.0f); param->endChangeGesture();
             }
-            MessageManager::callAsync ([sp = SafePointer<Row> (this)] { if (sp) { sp->entry.reset(); sp->repaint(); } });
+            MessageManager::callAsync ([sp = safe] { if (sp) { sp->entry.reset(); sp->repaint(); } });
         };
         entry->onReturnKey = [done] { done (true); };
         entry->onEscapeKey = [done] { done (false); };

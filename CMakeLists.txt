@@ -1,5 +1,11 @@
 cmake_minimum_required(VERSION 3.22)
-project(ORGANUM VERSION 1.7.0 LANGUAGES C CXX)
+# Each build carries its own version (the last number is the build number), so Logic checks every new
+# build afresh instead of reusing what it remembered about an earlier one with the same number.
+if(NOT DEFINED ORGANUM_BUILD)
+  set(ORGANUM_BUILD 0)
+endif()
+math(EXPR ORGANUM_PATCH "${ORGANUM_BUILD} % 250")
+project(ORGANUM VERSION 1.7.${ORGANUM_PATCH} LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

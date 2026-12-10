@@ -11,6 +11,8 @@
 Install: unzip to `~/Library/Audio/Plug-Ins/Components/`, then
 `xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/Components/Organum.component`
 
+Install or update: run `curl -fsSL https://raw.githubusercontent.com/enemy-alias/hyalophone/main/install.sh | bash` in Terminal. It downloads the newest build, removes older copies (including HYALOPHONE), installs the AU and VST3 and checks the AU.
+
 Saved presets: `Save` in the header writes `~/Library/Audio/Presets/inter_mission/Organum/<name>.hyalo`; they appear in the preset menu under *Servata*.
 
 Fonts: Libre Caslon Text (SIL Open Font License 1.1, `Resources/fonts/LibreCaslonText-OFL.txt`).

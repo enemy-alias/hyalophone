@@ -22,17 +22,18 @@ namespace hy
 
     static Typeface::Ptr face (int which)
     {
-        // Caslon (William Caslon, London, 1720s): the type Franklin printed with and the type of the
-        // period's scientific plates and music title pages. Libre Caslon Text, SIL Open Font License.
-        static Typeface::Ptr r = Typeface::createSystemTypefaceFor (BinaryData::LibreCaslonTextRegular_ttf, BinaryData::LibreCaslonTextRegular_ttfSize);
-        static Typeface::Ptr b = Typeface::createSystemTypefaceFor (BinaryData::LibreCaslonTextBold_ttf, BinaryData::LibreCaslonTextBold_ttfSize);
-        static Typeface::Ptr i = Typeface::createSystemTypefaceFor (BinaryData::LibreCaslonTextItalic_ttf, BinaryData::LibreCaslonTextItalic_ttfSize);
-        return which == 1 ? b : which == 2 ? i : r;
+        // Grenze (Omnibus-Type, OFL): a text face between roman and blackletter; Grenze Gotisch for titles
+        static Typeface::Ptr r = Typeface::createSystemTypefaceFor (BinaryData::GrenzeRegular_ttf, BinaryData::GrenzeRegular_ttfSize);
+        static Typeface::Ptr b = Typeface::createSystemTypefaceFor (BinaryData::GrenzeSemiBold_ttf, BinaryData::GrenzeSemiBold_ttfSize);
+        static Typeface::Ptr i = Typeface::createSystemTypefaceFor (BinaryData::GrenzeItalic_ttf, BinaryData::GrenzeItalic_ttfSize);
+        static Typeface::Ptr g = Typeface::createSystemTypefaceFor (BinaryData::GrenzeGotischSemiBold_ttf, BinaryData::GrenzeGotischSemiBold_ttfSize);
+        return which == 3 ? g : which == 2 ? i : which == 1 ? b : r;
     }
-
-    Font sans (float h, bool bold) { return Font (FontOptions (face (bold ? 1 : 0)).withHeight (h * (bold ? 1.3f : 1.18f))); }
-    Font mono (float h)            { return Font (FontOptions (face (0)).withHeight (h * 1.18f)); }
-    Font ital (float h)            { return Font (FontOptions (face (0)).withHeight (h * 1.18f)); }
+    // titles (module names, panel names, the name of the instrument) are set in blackletter
+    Font sans (float h, bool bold) { return Font (FontOptions (face (bold ? 1 : 0)).withHeight (h * 1.4f)); }
+    Font gothic (float h)          { return Font (FontOptions (face (3)).withHeight (h)); }
+    Font mono (float h)            { return Font (FontOptions (face (0)).withHeight (h * 1.4f)); }
+    Font ital (float h)            { return Font (FontOptions (face (2)).withHeight (h * 1.4f)); }
 
     static Colour accentNow = col::ink;
     static bool onColour = false;
@@ -132,12 +133,12 @@ namespace hy
     // one for the mechanisms that move in time), or five (one for each column of modules).
     struct Scheme { const char* name; uint32 cse, pan, gls, lin, txt; int n; uint32 sec[5]; uint32 sel; };
     static const Scheme schemes[] = {
-        { "Panharmonicon brass (5 colours)", 0xff423937, 0xffbebeb3, 0xff433635, 0xfff0d696, 0xff252024, 5, { 0xffd09b2c, 0xffb63e36, 0xff4f638d, 0xff5d7a45, 0xff7a4f7e }, 0xff711518 },
-        { "Engraver's plate (1 colour)",     0xff5b5c61, 0xffe2ddc6, 0xff252024, 0xffe6e1c9, 0xff252024, 1, { 0xff555152 }, 0xff252024 },
-        { "Holywell oak (2 colours)",        0xff4d3635, 0xffcbc8b7, 0xff67765b, 0xffe6e1c9, 0xff252024, 2, { 0xff7d8a63, 0xffa77d35 }, 0xff33431e },
-        { "Componium (5 colours)",           0xff241f20, 0xffb7b5ac, 0xff413f44, 0xffebdd99, 0xff252024, 5, { 0xffd09b2c, 0xffa36629, 0xff8d746f, 0xff5b5c61, 0xff6f7f5a }, 0xffa36629 },
-        { "Prussian and ivory (2 colours)",  0xff241f20, 0xffe6e1c9, 0xff1c1949, 0xffe2ddc6, 0xff252024, 2, { 0xff4f638d, 0xffab9649 }, 0xff1c1949 },
-        { "Ink and paper (1 colour, high contrast)", 0xff121110, 0xfff6f3ea, 0xff121110, 0xffffffff, 0xff000000, 1, { 0xff8c1c13 }, 0xff000000 } };
+        { "Maelzel", 0xff423937, 0xffbebeb3, 0xff433635, 0xfff0d696, 0xff252024, 5, { 0xffd09b2c, 0xffb63e36, 0xff4f638d, 0xff5d7a45, 0xff7a4f7e }, 0xff711518 },
+        { "Intaglio",     0xff5b5c61, 0xffe2ddc6, 0xff252024, 0xffe6e1c9, 0xff252024, 1, { 0xff555152 }, 0xff252024 },
+        { "Holywell",        0xff4d3635, 0xffcbc8b7, 0xff67765b, 0xffe6e1c9, 0xff252024, 2, { 0xff7d8a63, 0xffa77d35 }, 0xff33431e },
+        { "Winkel",           0xff241f20, 0xffb7b5ac, 0xff413f44, 0xffebdd99, 0xff252024, 5, { 0xffd09b2c, 0xffa36629, 0xff8d746f, 0xff5b5c61, 0xff6f7f5a }, 0xffa36629 },
+        { "Berlin",  0xff241f20, 0xffe6e1c9, 0xff1c1949, 0xffe2ddc6, 0xff252024, 2, { 0xff4f638d, 0xffab9649 }, 0xff1c1949 },
+        { "Folio", 0xff121110, 0xfff6f3ea, 0xff121110, 0xffffffff, 0xff000000, 1, { 0xff8c1c13 }, 0xff000000 } };
     static int currentScheme = 0;
     int schemeCount() { return (int) (sizeof (schemes) / sizeof (schemes[0])); }
     String schemeName (int i) { return schemes[jlimit (0, schemeCount() - 1, i)].name; }
@@ -172,7 +173,7 @@ namespace hy
             { "bowspeed", "Bow speed: how fast the glass turns under the finger. Faster gives a stronger, brighter tone." },
             { "attack", "Attack: fade-in time of each note, from instant (0) to slow swell (10)." },
             { "release", "Release: fade-out time after the key is let go, from short (0) to long ringing (10)." },
-            { "lift", "Lift squeal: a short squeak when the finger leaves the glass at note-off." },
+            { "lift", "Lift noise: a short squeak when the finger leaves the glass at note-off." },
             { "warmup", "Warm-up drift: each held note slowly sinks slightly flat, as a glass warms with friction." },
             { "resonance", "Resonance: how long the glass rings on by itself. Higher gives a longer, more bell-like sustain." },
             { "drift", "Drift: slow random wobble of pitch and tone, like an unevenly turning glass. 0 is steady." },
@@ -183,7 +184,7 @@ namespace hy
             { "treadle", "Treadle pulse: a regular push in speed and pressure, about once a second, like a foot pedal driving the glasses." },
             { "bellows", "Wind sag: pipe and reed notes lose a little pitch and power when many keys are held, as from a small bellows." },
             { "irreg", "Key variation: each key gets its own fixed small difference in pitch and tone, so no two notes sound identical." },
-            { "morph", "Body: the sounding material, blending between neighbours: glass bell at 0, water membrane near 3.5, steel rod near 6.5, free reed at 10. Click a picture above for one material alone." },
+            { "morph", "Blend: the sounding material, blending between neighbours: glass bell at 0, water membrane near 3.5, steel rod near 6.5, free reed at 10. Click a picture above for one material alone." },
             { "chladni", "Bowl modes: moves the glass's overtones from harmonic (0) to the inharmonic spacing of a real bowl (10). Glass body only." },
             { "chexp", "Mode spread: how widely the inharmonic bowl overtones are spaced. Needs Bowl modes above 0." },
             { "thickness", "Wall thickness: thicker walls give a harder, brighter tone with wider-spaced overtones." },
@@ -197,7 +198,7 @@ namespace hy
             { "laytongue", "Free reed mix: adds the free reed under the chosen body, at this level." },
             { "case", "Body resonance: the wooden case's resonances under the notes. Higher adds warmth and boxiness." },
             { "bray", "Buzz: a buzzing rattle on each note, like a harp's bray pins." },
-            { "glasslvl", "Glass level: volume of the glass sound (Finger and Spindle) in the mix." },
+            { "glasslvl", "Glass level: volume of the glass sound (Glass and Spindle) in the mix." },
             { "level", "Output level: volume of the whole instrument before the room and echo." },
             { "sympathy", "Sympathetic resonance: notes you are not playing ring softly along with the ones you are, like open piano strings." },
             { "keyspread", "Key panning: low notes to the left, high notes to the right. 0 keeps every note centred." },
@@ -248,7 +249,7 @@ namespace hy
             { "gpitch", "Grain pitch: transposition of the grains in semitones above the played notes." },
             { "freeze", "Freeze: holds the current sound and keeps playing grains from it." },
             { "grainsync", "Grain length sync: grain length as a note value of the project tempo. Free uses Grain length instead." },
-            { "pendamt", "Level: how far the pendulum moves the finger and body settings. Its motion is chaotic, never repeating exactly." },
+            { "pendamt", "Level: how far the pendulum moves the Glass and Material settings. Its motion is chaotic, never repeating exactly." },
             { "pendrate", "Rate: speed of the pendulum's swing, from slow (0) to fast (10)." },
             { "pendsync", "Rate sync: one swing per note value of the project tempo. Free uses Rate instead." },
             { "pendlen", "Chaos: length of the lower arm. Longer makes the motion wilder and less regular." },
@@ -256,7 +257,7 @@ namespace hy
             { "orramt", "Level: how far the four planets move their settings, each in a slow regular cycle at its own speed." },
             { "orryear", "Cycle length: time of one Earth orbit, from a few seconds (0) to four minutes (10). Used when Cycle sync is Free." },
             { "orrsync", "Cycle sync: one Earth orbit per this many bars of the project. Free uses Cycle length instead." },
-            { "orrmoves", "Target: what the planets move: the tone (bowl modes, vowel, resonance, overtone), the finger, or the body." },
+            { "orrmoves", "Target: what the planets move: the tone (bowl modes, vowel, resonance, overtone), the Glass settings, or the Material." },
             { "dronelvl", "Level: volume of the drone, a note that sounds continuously while the Drone is on." },
             { "dronenote", "Note: the drone's pitch." },
             { "dronefollow", "Follow keys: the drone takes the pitch of the lowest key you hold." },
@@ -268,7 +269,7 @@ namespace hy
             { "chance", "Jump chance: how likely the barrels are to jump to a random step instead of the next one." },
             { "every", "Step length: how many bars each barrel step lasts." },
             { "gradus", "Overtone range: how complex the overtones the barrels choose may be. Low keeps to octaves and fifths." },
-            { "bdepth", "Level: how far the barrel pins move the finger and body settings at each step." },
+            { "bdepth", "Level: how far the barrel pins move the Glass and Material settings at each step." },
             { "figures", "Arpeggiator: held keys are played as patterns in time with the project, instead of sounding directly." },
             { "latch", "Latch: the pattern keeps playing after you let go of the keys, until you play new keys." },
             { "dicebias", "Dice weight: 5 is fair dice. Lower favours rare outer sums; higher favours the common middle ones. Also used by Barrels when Step order is By dice." },
@@ -343,7 +344,7 @@ namespace hy
         if (id == "grainsync") return pick ({ "Free", "1/32", "1/16", "1/8", "1/4", "1/2" });
         if (id == "pendsync") return pick ({ "Free", "1/4", "1/2", "1 bar", "2 bars", "4 bars", "8 bars" });
         if (id == "orrsync") return pick ({ "Free", "1 bar", "2 bars", "4 bars", "8 bars", "16 bars", "32 bars" });
-        if (id == "orrmoves") return pick ({ "Tone", "Finger", "Body" });
+        if (id == "orrmoves") return pick ({ "Tone", "Glass", "Material" });
         if (id == "strict") return pick ({ "Any language", "Latin" });
         if (id == "florid") return pick ({ "Plain", "Ornamented" });
         if (id == "syllable") return pick ({ "1/4", "1/8", "1/16" });
@@ -404,7 +405,8 @@ namespace hy
         repaint();
     }
 
-    Rectangle<float> Row::trackArea() const { return getLocalBounds().toFloat().withTrimmedTop (13.0f).withHeight (9.0f).reduced (16.0f, 0.0f); }
+    // continuous settings: a plain slider across the row; stepped settings: an arrow at each end, the steps between
+    Rectangle<float> Row::trackArea() const { return getLocalBounds().toFloat().withTrimmedTop (13.0f).withHeight (9.0f).reduced (steps > 0 ? 16.0f : 3.0f, 0.0f); }
 
     int Row::positionAt (float x) const
     {
@@ -479,8 +481,8 @@ namespace hy
         const auto t = trackArea();
         param->beginChangeGesture();
         gesture = true;
-        if (e.position.x < t.getX())           { pressedSide = -1; setStep (stepNow() - 1); }
-        else if (e.position.x > t.getRight())  { pressedSide = 1;  setStep (stepNow() + 1); }
+        if (steps > 0 && e.position.x < t.getX())          { pressedSide = -1; setStep (stepNow() - 1); }
+        else if (steps > 0 && e.position.x > t.getRight()) { pressedSide = 1;  setStep (stepNow() + 1); }
         else if (e.position.y >= 11.0f)        { dragging = true; setStep (positionAt (e.position.x)); }
         pressedAt = Time::getMillisecondCounter();
         repaint();
@@ -585,7 +587,7 @@ namespace hy
         const bool pressing = pressedSide != 0 && Time::getMillisecondCounter() - pressedAt < 400;
         const auto mp = isMouseOver() ? getMouseXYRelative().toFloat() : Point<float> (-1.0f, -1.0f);
         const float cy = t.getCentreY();
-        for (int side = -1; side <= 1; side += 2)
+        for (int side = -1; side <= 1 && steps > 0; side += 2)
         {
             const auto b = Rectangle<float> (side < 0 ? 0.0f : (float) getWidth() - 14.0f, t.getY(), 14.0f, t.getHeight());
             const bool down = pressing && pressedSide == side;
@@ -727,7 +729,7 @@ void GlassView::paint (Graphics& g)
     drawWell (g, wellR);
     int sounding = 0;
     for (size_t i = 0; i < HyaloProcessor::numVoices; ++i) if (proc.uiNote[i].load() >= 0) ++sounding;
-    label (g, "Voices", { 12, 4, 300, 20 }, Justification::centredLeft, col::text, sans (11.0f, true));
+    label (g, "Voices", { 12, 4, 300, 20 }, Justification::centredLeft, col::text, gothic (19.0f));
     juce::ignoreUnused (sounding);
     Graphics::ScopedSaveState save (g);
     g.reduceClipRegion (wellR.toNearestInt());
@@ -947,7 +949,7 @@ static double besselJ (int nu, double x)
 }
 
 BodyPanel::BodyPanel (HyaloProcessor& p)
-    : proc (p), material (p.apvts, "morph", "Body")
+    : proc (p), material (p.apvts, "morph", "Blend")
 {
     addAndMakeVisible (material);
     material.setStacked (true);
@@ -1102,7 +1104,7 @@ void BodyPanel::mouseUp (const MouseEvent&)
 void BodyPanel::paint (Graphics& g)
 {
     drawRaised (g, getLocalBounds().toFloat());
-    label (g, "Body", { 12, 4, 200, 20 }, Justification::centredLeft, col::text, sans (11.0f, true));
+    label (g, "Material", { 12, 4, 200, 20 }, Justification::centredLeft, col::text, gothic (19.0f));
 
     const float morph = proc.param ("morph");
     const float w = (tileArea.getWidth() - 36.0f) / 4.0f;
@@ -1360,9 +1362,9 @@ void Module::paint (Graphics& g)
         }
         if (recent && pressed == 3) { g.setColour (col::text.withAlpha (0.25f)); g.fillRect (stud.expanded (2.0f)); }
     }
-    label (g, title, { 28, 4, 200, 20 }, Justification::centredLeft, on ? col::text : col::mid, sans (11.0f, true));
+    label (g, title, { 28, 4, 200, 20 }, Justification::centredLeft, on ? col::text : col::mid, gothic (19.0f));
     for (auto& r : rows) r->setSectionOn (on);
-    powerArea = Rectangle<float> (6.0f, 2.0f, 30.0f + sans (11.0f, true).getStringWidthFloat (title), 26.0f);
+    powerArea = Rectangle<float> (6.0f, 2.0f, 30.0f + gothic (19.0f).getStringWidthFloat (title), 26.0f);
     float right = (float) getWidth() - 12.0f;
     if (onRandom)
     {
@@ -1598,7 +1600,7 @@ static void drawDieFace (Graphics& g, Rectangle<float> d, int face, Colour pip)
 void HeaderBar::paint (Graphics& g)
 {
     g.setColour (col::edge); g.drawHorizontalLine (getHeight() - 1, 0, (float) getWidth());
-    label (g, "Hyalophone", { 16, 10, 114, 28 }, Justification::centredLeft, col::raisedLo, sans (15.0f, true));
+    label (g, "Organum", { 16, 8, 114, 32 }, Justification::centredLeft, col::raisedLo, gothic (30.0f));
     const auto mp = isMouseOver() ? getMouseXYRelative() : Point<int> (-1, -1);
     const bool recent = Time::getMillisecondCounter() - pressedAt < 220;
     auto sunk = [&] (Rectangle<int> b) { return recent && pressedBox == b; };
@@ -1746,7 +1748,7 @@ void HeaderBar::mouseDown (const MouseEvent& e)
         m.addItem (301, "Oversampling 2" + String (CharPointer_UTF8 ("\xc3\x97")), true, proc.param ("oversample") > 0.5f);
         m.addItem (601, "Compact", true, compact);
         m.addSeparator();
-        m.addItem (-1, "Hyalophone " + String (JucePlugin_VersionString), false);
+        m.addItem (-1, "Organum " + String (JucePlugin_VersionString), false);
         m.showMenuAsync (PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (Rectangle<int> (16, 10, 120, 28))),
             [sp = SafePointer<HeaderBar> (this)] (int r)
             {
@@ -1876,11 +1878,11 @@ void HeaderBar::mouseDown (const MouseEvent& e)
 //==============================================================================
 HyaloEditor::HyaloEditor (HyaloProcessor& p)
     : AudioProcessorEditor (&p), proc (p), header (p), glass (p), body (p),
-      rail (p.apvts, "Finger", "railon"), spindle (p.apvts, "Spindle", "spinon"), barrels (p.apvts, "Barrels", "barrels"),
-      ark (p.apvts, "Ark", "arkon"), casing (p.apvts, "Case", "caseon"),
-      jacks (p.apvts, "Jacks", "jackon"), comb (p.apvts, "Comb", "combon"), pipes (p.apvts, "Panharmonicon", "panon"),
+      rail (p.apvts, "Glass", "railon"), spindle (p.apvts, "Spindle", "spinon"), barrels (p.apvts, "Barrels", "barrels"),
+      ark (p.apvts, "Ark", "arkon"), casing (p.apvts, "Body", "caseon"),
+      jacks (p.apvts, "Plectrum", "jackon"), comb (p.apvts, "Tines", "combon"), pipes (p.apvts, "Panharmonicon", "panon"),
       noise (p.apvts, "Action", "acton"), room (p.apvts, "Room", "roomon"),
-      sand (p.apvts, "Sand", "sandon"), pendulum (p.apvts, "Pendulum", "pendon"), orrery (p.apvts, "Orrery", "orron"),
+      sand (p.apvts, "Grains", "sandon"), pendulum (p.apvts, "Pendulum", "pendon"), orrery (p.apvts, "Orrery", "orron"),
       search (p.apvts, "W" + String (CharPointer_UTF8 ("\xc3\xbc")) + "rfelspiel", nullptr), drone (p.apvts, "Drone", "droneon")
 {
     addAndMakeVisible (content);
@@ -1906,7 +1908,7 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
         for (auto [id, l] : specs) m.addRow (std::make_unique<Row> (apvts, id, l));
     };
     fill (rail,    { { "pressure", "Pressure" }, { "moisture", "Moisture" }, { "grit", "Grit" }, { "bowspeed", "Bow speed" },
-                     { "attack", "Attack" }, { "release", "Release" }, { "lift", "Lift squeal" }, { "warmup", "Warm-up drift" } });
+                     { "attack", "Attack" }, { "release", "Release" }, { "lift", "Lift noise" }, { "warmup", "Warm-up drift" } });
     fill (spindle, { { "resonance", "Resonance" }, { "drift", "Drift" }, { "driftrate", "Drift rate" }, { "overlvl", "Overtone level" }, { "swell", "Overtone" },
                      { "third", "Difference tone" }, { "treadle", "Treadle pulse" }, { "bellows", "Wind sag" }, { "irreg", "Key variation" } });
     fill (casing,  { { "level", "Output level" }, { "glasslvl", "Glass level" }, { "case", "Body resonance" }, { "bray", "Buzz" },
@@ -1983,18 +1985,18 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
     ark.levelIds = { "arkdepth", "sing" };
 
     // what each module does, for the help line when the pointer is on its name
-    rail.help     = "Finger: the wet finger rubbing the glass rim. Shapes the attack, brightness and roughness of every glass note.";
+    rail.help     = "Glass: the wet finger rubbing the glass rim. Shapes the attack, brightness and roughness of every glass note.";
     drone.help    = "Drone: a held note under everything you play, at the pitch set here or following your lowest key.";
-    jacks.help    = "Jacks: a plucked harpsichord layer, played by the same keys as the glasses.";
-    comb.help     = "Comb: a music-box layer of struck steel tines and small bells, played by the same keys.";
+    jacks.help    = "Plectrum: a plucked harpsichord layer, played by the same keys as the glasses.";
+    comb.help     = "Tines: a music-box layer of struck steel tines and small bells, played by the same keys.";
     pipes.help    = "Panharmonicon: organ flue pipes and reed pipes, played by the same keys.";
     spindle.help  = "Spindle: how the glasses turn and ring: sustain, slow wobble, a boosted overtone and the difference tone.";
-    casing.help   = "Case: the wooden body and the output: body resonance, buzz, levels, panning, loudness and side-chain input.";
+    casing.help   = "Body: the wooden case and the output: body resonance, buzz, levels, panning, loudness and side-chain input.";
     noise.help    = "Action: key clicks and mechanism noise of a historical instrument, and the drum, cymbal and triangle stop, sounding with the notes.";
     room.help     = "Room: reverb and echo on the whole instrument.";
-    sand.help     = "Sand: a granular effect that cuts the instrument's own sound into short grains and replays them.";
-    orrery.help   = "Orrery: four planets on regular orbits slowly move the tone, finger or body settings. Switch off to hold them still.";
-    pendulum.help = "Pendulum: a double pendulum moves the finger and body settings in a chaotic swing that never repeats.";
+    sand.help     = "Grains: a granular effect that cuts the instrument's own sound into short grains and replays them.";
+    orrery.help   = "Orrery: four planets on regular orbits slowly move the tone, Glass or Material settings. Switch off to hold them still.";
+    pendulum.help = "Pendulum: a double pendulum moves the Glass and Material settings in a chaotic swing that never repeats.";
     barrels.help  = "Barrels: pinned barrels step through settings in time with the project, and can arpeggiate held keys.";
     ark.help      = "Ark: the text shapes the tone one syllable at a time, and can sing a melody from it while you hold keys.";
     search.help   = "W" + String (CharPointer_UTF8 ("\xc3\xbc")) + "rfelspiel: dice compose a 16-bar waltz from Simrock's 176 measures while you hold keys. It uses the barrels, so Barrels switches off.";
@@ -2562,7 +2564,7 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
         static const float rad[4] = { 52.0f * 0.387f / 1.524f, 52.0f * 0.723f / 1.524f, 52.0f * 1.0f / 1.524f, 52.0f };   // Kepler: a = T^(2/3), in AU
         static const char* targets[3][4] = { { "Mercury: bowl modes", "Venus: vowel", "Earth: resonance", "Mars: overtone" },
                                              { "Mercury: pressure", "Venus: moisture", "Earth: bow speed", "Mars: buzz" },
-                                             { "Mercury: body", "Venus: grit", "Earth: bowl modes", "Mars: vowel" } };
+                                             { "Mercury: material", "Venus: grit", "Earth: bowl modes", "Mars: vowel" } };
         const auto* nm = targets[jlimit (0, 2, roundToInt (proc.param ("orrmoves")))];
         const Point<float> c (r.getX() + 62.0f, r.getCentreY());
         g.setColour (gk::text ()); g.fillPath (circle (c, 4.0f));

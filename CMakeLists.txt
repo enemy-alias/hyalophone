@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(HYALOPHONE VERSION 1.6.0 LANGUAGES C CXX)
+project(ORGANUM VERSION 1.7.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -30,7 +30,7 @@ FetchContent_Declare(JUCE
   GIT_SHALLOW ON)
 FetchContent_MakeAvailable(JUCE)
 
-juce_add_plugin(HYALOPHONE
+juce_add_plugin(ORGANUM
   COMPANY_NAME "inter_mission"
   BUNDLE_ID "com.intermission.hyalophone"
   PLUGIN_MANUFACTURER_CODE Intm
@@ -44,9 +44,9 @@ juce_add_plugin(HYALOPHONE
   AU_MAIN_TYPE kAudioUnitType_MusicDevice
   VST3_CATEGORIES "Instrument" "Synth"
   FORMATS AU VST3
-  PRODUCT_NAME "HYALOPHONE")
+  PRODUCT_NAME "Organum")
 
-target_sources(HYALOPHONE PRIVATE
+target_sources(ORGANUM PRIVATE
   Source/Mechanisms.cpp
   Source/PluginProcessor.cpp
   Source/PluginEditor.cpp
@@ -56,15 +56,15 @@ target_sources(HYALOPHONE PRIVATE
   ${GEN_DIR}/HyaloFx.h)
 
 juce_add_binary_data(HyaloFonts SOURCES
-  Resources/fonts/LibreCaslonText-Regular.ttf Resources/fonts/LibreCaslonText-Bold.ttf Resources/fonts/LibreCaslonText-Italic.ttf)
+  Resources/fonts/Grenze-Regular.ttf Resources/fonts/Grenze-SemiBold.ttf Resources/fonts/Grenze-Italic.ttf Resources/fonts/GrenzeGotisch-SemiBold.ttf)
 
-target_include_directories(HYALOPHONE PRIVATE Source ${GEN_DIR})
+target_include_directories(ORGANUM PRIVATE Source ${GEN_DIR})
 
-target_compile_definitions(HYALOPHONE PUBLIC
+target_compile_definitions(ORGANUM PUBLIC
   JUCE_WEB_BROWSER=0
   JUCE_USE_CURL=0
   JUCE_VST3_CAN_REPLACE_VST2=0)
 
-target_link_libraries(HYALOPHONE
+target_link_libraries(ORGANUM
   PRIVATE juce::juce_audio_utils juce::juce_dsp HyaloFonts
   PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_lto_flags)

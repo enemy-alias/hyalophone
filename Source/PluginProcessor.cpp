@@ -1041,12 +1041,15 @@ namespace
 }
 
 //==============================================================================
-// Your own presets: one file each in ~/Library/Audio/Presets/inter_mission/Hyalophone, listed after the
+// Your own presets: one file each in ~/Library/Audio/Presets/inter_mission/Organum, listed after the
 // built-in ones in the folder "Servata" (kept things).
 juce::File HyaloProcessor::userPresetDir()
 {
-    return juce::File::getSpecialLocation (juce::File::userHomeDirectory)
-             .getChildFile ("Library/Audio/Presets/inter_mission/Hyalophone");
+    const auto base = juce::File::getSpecialLocation (juce::File::userHomeDirectory).getChildFile ("Library/Audio/Presets/inter_mission");
+    const auto dir = base.getChildFile ("Organum"), old = base.getChildFile ("Hyalophone");
+    // presets and settings saved under the old name move across once
+    if (! dir.exists() && old.isDirectory()) old.copyDirectoryTo (dir);
+    return dir;
 }
 
 std::vector<HyaloProcessor::UserPreset>& HyaloProcessor::userPresets()
@@ -1956,7 +1959,7 @@ juce::File HyaloProcessor::writeCapturedMidi (double bars)
     juce::MidiFile mf;
     mf.setTicksPerQuarterNote (tpq);
     mf.addTrack (seq);
-    auto f = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("Hyalophone mechanisms.mid");
+    auto f = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("Organum mechanisms.mid");
     f.deleteFile();
     if (auto out = f.createOutputStream()) mf.writeTo (*out);
     return f;

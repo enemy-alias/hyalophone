@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.7.0: Organum
+
+- Renamed Organum: Latin for instrument, the name of the earliest written polyphony, and through Bacon's Novum Organum (1620) a new instrument of reasoning. Logic's internal ID is unchanged, so songs made with HYALOPHONE open with Organum.
+- Saved presets move from Presets/inter_mission/Hyalophone to Presets/inter_mission/Organum on first launch.
+- Type: Grenze for text and Grenze Gotisch (blackletter) for the name and titles, both by Omnibus-Type under the SIL Open Font License.
+- Modules renamed: Finger to Glass, Jacks to Plectrum, Comb to Tines, Sand to Grains, Case to Body; the Body panel is now Material, its slider Blend. Lift squeal is now Lift noise.
+- Continuous sliders have no arrows; settings with set positions keep them.
+- Themes named Maelzel, Intaglio, Holywell, Winkel, Berlin and Folio.
+
 ## 1.6.0
 
 - One control form for every setting: name and value above; an arrow at each end and a track between, ticked at each step. Drag or click the track, click an arrow, Option-click to reset.

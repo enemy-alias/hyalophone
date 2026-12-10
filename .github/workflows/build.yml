@@ -48,8 +48,8 @@ jobs:
 
       - name: Sign and package
         run: |
-          COMP=$(find build -name "HYALOPHONE.component" -type d -path "*artefacts*" | head -1)
-          VST=$(find build -name "HYALOPHONE.vst3" -type d -path "*artefacts*" | head -1)
+          COMP=$(find build -name "Organum.component" -type d -path "*artefacts*" | head -1)
+          VST=$(find build -name "Organum.vst3" -type d -path "*artefacts*" | head -1)
           echo "component: $COMP"; echo "vst3: $VST"
           echo "COMP=$COMP" >> $GITHUB_ENV; echo "VST=$VST" >> $GITHUB_ENV
           if [ -n "$SIGN_ID" ]; then
@@ -58,8 +58,8 @@ jobs:
             for B in "$COMP" "$VST"; do codesign --force --deep -s - "$B"; done
           fi
           mkdir -p dist
-          ditto -c -k --keepParent "$COMP" dist/HYALOPHONE-AU.zip
-          ditto -c -k --keepParent "$VST" dist/HYALOPHONE-VST3.zip
+          ditto -c -k --keepParent "$COMP" dist/ORGANUM-AU.zip
+          ditto -c -k --keepParent "$VST" dist/ORGANUM-VST3.zip
 
       - name: Notarise and staple
         if: env.SIGN_ID != ''
@@ -68,21 +68,21 @@ jobs:
           APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
-          for Z in dist/HYALOPHONE-AU.zip dist/HYALOPHONE-VST3.zip; do
+          for Z in dist/ORGANUM-AU.zip dist/ORGANUM-VST3.zip; do
             xcrun notarytool submit "$Z" --apple-id "$APPLE_ID" --password "$APPLE_APP_PASSWORD" --team-id "$APPLE_TEAM_ID" --wait --timeout 30m
           done
           xcrun stapler staple "$COMP"
           xcrun stapler staple "$VST"
           spctl -a -vvv -t install "$COMP" || true
           rm dist/*.zip
-          ditto -c -k --keepParent "$COMP" dist/HYALOPHONE-AU.zip
-          ditto -c -k --keepParent "$VST" dist/HYALOPHONE-VST3.zip
+          ditto -c -k --keepParent "$COMP" dist/ORGANUM-AU.zip
+          ditto -c -k --keepParent "$VST" dist/ORGANUM-VST3.zip
 
       - name: Validate with auval
         run: |
           mkdir -p ~/Library/Audio/Plug-Ins/Components
-          rm -rf ~/Library/Audio/Plug-Ins/Components/HYALOPHONE.component
-          ditto -x -k dist/HYALOPHONE-AU.zip ~/Library/Audio/Plug-Ins/Components/
+          rm -rf ~/Library/Audio/Plug-Ins/Components/Organum.component
+          ditto -x -k dist/ORGANUM-AU.zip ~/Library/Audio/Plug-Ins/Components/
           killall -9 AudioComponentRegistrar || true
           sleep 2
           auval -a | grep -i hyal || true
@@ -90,10 +90,10 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: HYALOPHONE-AU
-          path: dist/HYALOPHONE-AU.zip
+          name: ORGANUM-AU
+          path: dist/ORGANUM-AU.zip
 
       - uses: actions/upload-artifact@v4
         with:
-          name: HYALOPHONE-VST3
-          path: dist/HYALOPHONE-VST3.zip
+          name: ORGANUM-VST3
+          path: dist/ORGANUM-VST3.zip

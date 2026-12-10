@@ -13,6 +13,10 @@ curl -fsSL "$BASE/ORGANUM-AU.zip" -o "$TMP/au.zip"
 curl -fsSL "$BASE/ORGANUM-VST3.zip" -o "$TMP/vst3.zip"
 # remove every earlier copy, including the old name, so Logic sees one plug-in only
 rm -rf "$COMP/Organum.component" "$COMP/HYALOPHONE.component" "$VST3/Organum.vst3" "$VST3/HYALOPHONE.vst3"
+# a copy in the Mac-wide folder has the same ID and hides this one from Logic
+for OLD in /Library/Audio/Plug-Ins/Components/Organum.component /Library/Audio/Plug-Ins/Components/HYALOPHONE.component /Library/Audio/Plug-Ins/VST3/Organum.vst3 /Library/Audio/Plug-Ins/VST3/HYALOPHONE.vst3; do
+  if [ -e "$OLD" ]; then echo "Removing an older copy in the Mac-wide folder (your password is needed): $OLD"; sudo rm -rf "$OLD" < /dev/tty; fi
+done
 ditto -x -k "$TMP/au.zip" "$COMP/"
 ditto -x -k "$TMP/vst3.zip" "$VST3/"
 xattr -dr com.apple.quarantine "$COMP/Organum.component" "$VST3/Organum.vst3" 2>/dev/null || true

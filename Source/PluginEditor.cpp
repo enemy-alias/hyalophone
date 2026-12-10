@@ -183,7 +183,7 @@ namespace hy
             { "treadle", "Treadle pulse: a regular push in speed and pressure, about once a second, like a foot pedal driving the glasses." },
             { "bellows", "Wind sag: pipe and reed notes lose a little pitch and power when many keys are held, as from a small bellows." },
             { "irreg", "Key variation: each key gets its own fixed small difference in pitch and tone, so no two notes sound identical." },
-            { "morph", "Body: the sounding material, blending between neighbours: glass bell at 0, water membrane near 3.5, coiled steel near 6.5, free reed at 10. Click a picture above for one material alone." },
+            { "morph", "Body: the sounding material, blending between neighbours: glass bell at 0, water membrane near 3.5, steel rod near 6.5, free reed at 10. Click a picture above for one material alone." },
             { "chladni", "Bowl modes: moves the glass's overtones from harmonic (0) to the inharmonic spacing of a real bowl (10). Glass body only." },
             { "chexp", "Mode spread: how widely the inharmonic bowl overtones are spaced. Needs Bowl modes above 0." },
             { "thickness", "Wall thickness: thicker walls give a harder, brighter tone with wider-spaced overtones." },
@@ -193,7 +193,7 @@ namespace hy
             { "water", "Water: water in the glass: duller, shorter, with a slight pitch sway. Glass body only." },
             { "laybell", "Glass bell mix: adds the glass bell under the chosen body, at this level." },
             { "laymemb", "Water membrane mix: adds the water membrane under the chosen body, at this level." },
-            { "layrod", "Coiled steel mix: adds the steel rod under the chosen body, at this level." },
+            { "layrod", "Steel rod mix: adds the steel rod under the chosen body, at this level." },
             { "laytongue", "Free reed mix: adds the free reed under the chosen body, at this level." },
             { "case", "Body resonance: the wooden case's resonances under the notes. Higher adds warmth and boxiness." },
             { "bray", "Buzz: a buzzing rattle on each note, like a harp's bray pins." },
@@ -1107,8 +1107,8 @@ void BodyPanel::paint (Graphics& g)
     const float morph = proc.param ("morph");
     const float w = (tileArea.getWidth() - 36.0f) / 4.0f;
     // Chladni's classes of sounding body (Die Akustik, Leipzig, 1802), each with the instrument it is taken from
-    static const char* names[4] = { "Bell", "Membrane", "Rod", "Tongue" };
-    static const char* kinds[4] = { "Armonica glass", "Water surface", "Coiled steel", "Free reed" };
+    static const char* names[4] = { "Glass bell", "Water membrane", "Steel rod", "Free reed" };
+    static const char* kinds[4] = { "", "", "", "" };
     for (int i = 0; i < 4; ++i)
     {
         auto t = Rectangle<float> (tileArea.getX() + (w + 12.0f) * (float) i, tileArea.getY(), w, 48.0f);
@@ -2086,8 +2086,8 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
         }
         // the friction law the model uses, phi(x) = x k e^(1/2 - (kx)^2 / 2), k set by moisture and speed:
         // its peak is the static limit where the wet finger lets go of the glass
-        label (g, "Slip velocity", { r.getRight() - 90.0f, r.getBottom() - 34.0f, 80.0f, 10.0f }, Justification::centredRight, gk::mid (), sans (8.5f));
-        label (g, "Friction", { r.getCentreX() + 4.0f, 8.0f, 80.0f, 10.0f }, Justification::centredLeft, gk::mid (), sans (8.5f));
+        label (g, "Slip speed", { r.getRight() - 90.0f, r.getBottom() - 34.0f, 80.0f, 10.0f }, Justification::centredRight, gk::mid (), sans (8.5f));
+        label (g, "Grip", { r.getCentreX() + 4.0f, 8.0f, 80.0f, 10.0f }, Justification::centredLeft, gk::mid (), sans (8.5f));
     };
 
     spindle.drawGlyph = [this] (Graphics& g, Rectangle<float> r)
@@ -2124,7 +2124,7 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
             g.setColour (mark ? acc() : gk::ink ().withAlpha (0.75f));
             g.strokePath (bowl, PathStrokeType (mark ? 1.8f : 1.1f));
         }
-        label (g, "Overtone " + String (ot), { x0 - 54.0f, 116.0f, 120.0f, 12.0f }, Justification::centredLeft, gk::mid (), sans (8.5f));
+        label (g, "Harmonic " + String (ot) + " boosted", { x0 - 54.0f, 116.0f, 120.0f, 12.0f }, Justification::centredLeft, gk::mid (), sans (8.5f));
     };
     // Barrels, unrolled into one long strip, read left to right like a barrel turning:
     // top, the figure the barrels play on your held keys (Play keys on), sixteen steps, with the playhead;
@@ -2179,7 +2179,7 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
             }
         }
         if (playing) { g.setColour (gk::text ().withAlpha (0.25f)); g.fillRect (x0 + sw * (float) step, fy, sw, fh); }
-        label (g, playing ? "Figure, played on held keys" : "Figure, keys off", { x0, 0.0f, w, 11.0f }, Justification::centredLeft, gk::mid (), sans (8.5f));
+        label (g, playing ? "Arpeggiator on: playing the held keys" : "Arpeggiator off", { x0, 0.0f, w, 11.0f }, Justification::centredLeft, gk::mid (), sans (8.5f));
         // pins: sixteen columns, eight rows
         const auto pins = proc.getPins();
         const float cw = w / 16.0f;
@@ -2196,8 +2196,8 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
             }
         }
         g.setColour (gk::mid ()); g.drawVerticalLine ((int) (x0 + cw * 8.0f), pinTop - 4.0f, pinTop + pinCell * 8.0f + 4.0f);
-        label (g, dice ? ("Dice " + String (proc.uiDice.load())) : String ("Barrel A"), { x0, pinTop + pinCell * 8.0f + 4.0f, 80.0f, 11.0f }, Justification::centredLeft, gk::mid (), sans (8.5f));
-        label (g, "Barrel B", { x0 + cw * 8.0f + 4.0f, pinTop + pinCell * 8.0f + 4.0f, 60.0f, 11.0f }, Justification::centredLeft, gk::mid (), sans (8.5f));
+        label (g, dice ? ("Dice " + String (proc.uiDice.load())) : String ("Steps 1 to 8"), { x0, pinTop + pinCell * 8.0f + 4.0f, 80.0f, 11.0f }, Justification::centredLeft, gk::mid (), sans (8.5f));
+        label (g, "Steps 9 to 16", { x0 + cw * 8.0f + 4.0f, pinTop + pinCell * 8.0f + 4.0f, 60.0f, 11.0f }, Justification::centredLeft, gk::mid (), sans (8.5f));
         if (dice)
         {
             // two dice: the chance of each sum 2 to 12 is (6 - |s - 7|) / 36, the Wuerfelspiel's table
@@ -2210,7 +2210,7 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
                 g.fillRect (Rectangle<float> (x - 1.5f, by - hgt, 3.0f, hgt));
             }
         }
-        if (on) label (g, "Step " + String::charToString ((juce_wchar) (state < 8 ? 'A' : 'B')) + String (state % 8 + 1) + ", overtone " + String (proc.uiSwell.load()),
+        if (on) label (g, "Step " + String (state + 1) + " of 16, harmonic " + String (proc.uiSwell.load()),
                        { x1 - 120.0f, 0.0f, 120.0f, 11.0f }, Justification::centredRight, gk::mid (), sans (8.5f));
     };
     barrels.onGlyph = [this] (Point<float> q, int phase)
@@ -2235,8 +2235,8 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
             mech::setFromTables (tabled, tr);
             const auto& s = tabled[(size_t) cur];
             if (s.pinax >= 0)
-                label (g, String ("Syntagma I, Pinax ") + (s.pinax == 0 ? "I" : "II") + ", " + String (s.column) + " syllables, degrees "
-                          + String (s.degree[0]) + " " + String (s.degree[1]) + " " + String (s.degree[2]) + " " + String (s.degree[3]),
+                label (g, "Kircher table " + String (s.pinax == 0 ? "I" : "II") + ", " + String (s.column) + "-syllable line; scale steps "
+                          + String (s.degree[0]) + ", " + String (s.degree[1]) + ", " + String (s.degree[2]) + ", " + String (s.degree[3]),
                        { 10.0f, 2.0f, r.getWidth() - 20.0f, 12.0f }, Justification::centredLeft, gk::mid (), sans (8.5f));
         }
         const float w = (r.getWidth() - 20.0f) / 6.0f;
@@ -2286,7 +2286,7 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
         Path v; v.startNewSubPath (xf (1200), 14); v.lineTo (xf (1200), base);
         PathStrokeType (1.0f).createDashedStroke (dashed, v, dl, 2);
         g.setColour (gk::mid ().withAlpha (0.4f + 0.6f * bray)); g.fillPath (dashed);
-        label (g, "Bray", { xf (1200) + 4, 12, 40, 12 }, Justification::centredLeft, gk::mid (), sans (8.5f));
+        label (g, "Buzz", { xf (1200) + 4, 12, 40, 12 }, Justification::centredLeft, gk::mid (), sans (8.5f));
         g.setColour (gk::ink ()); g.strokePath (p, PathStrokeType (1.4f));
         label (g, "100", { 10, base + 6, 40, 12 }, Justification::centredLeft, gk::mid (), sans (8.5f));
         label (g, "1k", { xf (1000) - 20, base + 6, 40, 12 }, Justification::centred, gk::mid (), sans (8.5f));
@@ -2360,6 +2360,7 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
         static const float ratio[4] = { 1.0f, 6.267f, 17.547f, 34.386f };
         const float base = 124.0f;
         g.setColour (gk::faint ()); g.fillRect (Rectangle<float> (x0, base, x1 - x0, 1.0f));
+        label (g, "Tine overtones, in multiples of the note", { x0, base - 12.0f, 200.0f, 10.0f }, Justification::centredLeft, gk::mid (), sans (7.5f));
         for (int m = 0; m < 4; ++m)
         {
             const float x = x0 + (x1 - x0) * std::log (ratio[m]) / std::log (40.0f);
@@ -2440,7 +2441,7 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
         }
         // one key's set: down and up
         label (g, "Down", { x1 + 8.0f, y1 + 2.0f, 26.0f, 11.0f }, Justification::centred, gk::mid (), sans (8.5f));
-        label (g, "Up", { x1 + 34.0f, y1 + 2.0f, 26.0f, 11.0f }, Justification::centred, gk::mid (), sans (8.5f));
+        label (g, "Up", { x1 + 36.0f, y1 + 2.0f, 22.0f, 11.0f }, Justification::centred, gk::mid (), sans (8.5f));
         for (const auto& ev : acts[t])
             mark (x1 + (ev.up ? 47.0f : 21.0f), ev.hz, 4.0f + 10.0f * ev.lvl, ev.up, gk::ink ());
         label (g, "2 s", { x0, y1 + 2.0f, 30.0f, 11.0f }, Justification::centredLeft, gk::mid (), sans (8.5f));
@@ -2525,7 +2526,7 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
             auto grain = Rectangle<float> (pos, Y (stv) - 3.0f, wpx, 6.0f);
             g.setColour (acc().withAlpha (0.35f + 0.6f * amt)); g.fillRect (grain);
         }
-        label (g, frz > 0.5f ? "Held" : "Last 1.5 s", { x0, y0 - 10.0f, 100.0f, 11.0f }, Justification::centredLeft, gk::mid (), ital (8.5f));
+        label (g, frz > 0.5f ? "Frozen: replaying the held sound" : "The last 1.5 s of sound", { x0, y0 - 10.0f, 100.0f, 11.0f }, Justification::centredLeft, gk::mid (), ital (8.5f));
     };
     pendulum.drawGlyph = [this] (Graphics& g, Rectangle<float> r)
     {
@@ -2553,7 +2554,7 @@ HyaloEditor::HyaloEditor (HyaloProcessor& p)
         g.fillPath (circle (b1, 4.0f)); g.setColour (acc()); g.fillPath (circle (b2, 5.0f));
         g.setColour (gk::text ()); g.fillRect (pivot.x - 16.0f, pivot.y - 4.0f, 32.0f, 2.0f); g.fillPath (circle (pivot, 2.0f));
         const auto deg = [] (float a) { return String (roundToInt (std::remainder (a, MathConstants<float>::twoPi) * 180.0f / MathConstants<float>::pi)) + String (CharPointer_UTF8 ("\xc2\xb0")); };
-        label (g, "Upper " + deg (t1) + ", lower " + deg (t2), { 8.0f, 6.0f, 120.0f, 12.0f }, Justification::centredLeft, gk::mid (), ital (8.5f));
+        label (g, "Arms at " + deg (t1) + " and " + deg (t2), { 8.0f, 6.0f, 160.0f, 12.0f }, Justification::centredLeft, gk::mid (), ital (8.5f));
     };
     orrery.drawGlyph = [this] (Graphics& g, Rectangle<float> r)
     {

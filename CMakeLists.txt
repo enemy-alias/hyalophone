@@ -11,11 +11,20 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # ---- Faust -> C++ (needs the `faust` compiler on PATH) ----------------------
-find_program(FAUST_EXE faust REQUIRED)
-set(GEN_DIR ${CMAKE_BINARY_DIR}/faustgen)
-file(MAKE_DIRECTORY ${GEN_DIR})
+# FAUST_PREGEN_DIR: a folder holding HyaloVoice.h and HyaloFx.h made elsewhere (the Windows build gets
+# them from a Linux job, since Faust is awkward to install on the Windows runner)
+if(DEFINED FAUST_PREGEN_DIR)
+  set(GEN_DIR ${FAUST_PREGEN_DIR})
+else()
+  find_program(FAUST_EXE faust REQUIRED)
+  set(GEN_DIR ${CMAKE_BINARY_DIR}/faustgen)
+  file(MAKE_DIRECTORY ${GEN_DIR})
+endif()
 
 function(faust_gen dsp cls)
+  if(DEFINED FAUST_PREGEN_DIR)
+    return()
+  endif()
   add_custom_command(
     OUTPUT ${GEN_DIR}/${cls}.h
     COMMAND ${FAUST_EXE} -lang cpp -ftz 1 -cn ${cls} -scn FaustBase

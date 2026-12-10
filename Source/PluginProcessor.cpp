@@ -1045,7 +1045,11 @@ namespace
 // built-in ones in the folder "Servata" (kept things).
 juce::File HyaloProcessor::userPresetDir()
 {
+   #if JUCE_WINDOWS
+    const auto base = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("inter_mission");
+   #else
     const auto base = juce::File::getSpecialLocation (juce::File::userHomeDirectory).getChildFile ("Library/Audio/Presets/inter_mission");
+   #endif
     const auto dir = base.getChildFile ("Organum"), old = base.getChildFile ("Hyalophone");
     // presets and settings saved under the old name move across once
     if (! dir.exists() && old.isDirectory()) old.copyDirectoryTo (dir);

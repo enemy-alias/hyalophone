@@ -103,12 +103,61 @@ jobs:
           name: ORGANUM-VST3
           path: dist/ORGANUM-VST3.zip
 
-      # the newest build of main at one fixed address, for the one-line installer (install.sh)
+  # Faust's C++ for the Windows build, made on Linux with the same Faust (2.70.3) used to develop it
+  faust:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -q && sudo apt-get install -y -q faust
+          mkdir -p faustgen
+          faust -lang cpp -ftz 1 -cn HyaloVoice -scn FaustBase -a Source/arch.cpp -o faustgen/HyaloVoice.h dsp/hyalophone.dsp
+          faust -lang cpp -ftz 1 -cn HyaloFx -scn FaustBase -a Source/arch.cpp -o faustgen/HyaloFx.h dsp/fx.dsp
+      - uses: actions/upload-artifact@v4
+        with:
+          name: faustgen
+          path: faustgen
+
+  windows:
+    needs: faust
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: faustgen
+          path: faustgen
+      - name: Configure
+        run: cmake -B build -G "Visual Studio 17 2022" -A x64 -DORGANUM_BUILD=${{ github.run_number }} -DFAUST_PREGEN_DIR="${{ github.workspace }}/faustgen"
+      - name: Build
+        run: cmake --build build --config Release --target ORGANUM_VST3 -j 4
+      - name: Package
+        shell: pwsh
+        run: |
+          $vst = Get-ChildItem -Path build -Recurse -Directory -Filter "Organum.vst3" | Where-Object { $_.FullName -like "*artefacts*" } | Select-Object -First 1
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Compress-Archive -Path $vst.FullName -DestinationPath dist/ORGANUM-VST3-Windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ORGANUM-VST3-Windows
+          path: dist/ORGANUM-VST3-Windows.zip
+
+  # the newest build of main at one fixed address, for the one-line installer (install.sh)
+  release:
+    needs: [macos, windows]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
       - name: Publish as the latest release
-        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete latest --yes --cleanup-tag || true
-          gh release create latest dist/ORGANUM-AU.zip dist/ORGANUM-VST3.zip --target "$GITHUB_SHA" \
-            --title "Organum, build ${{ github.run_number }}" --notes "Built from ${GITHUB_SHA::7}. Install with: curl -fsSL https://raw.githubusercontent.com/enemy-alias/hyalophone/main/install.sh | bash"
+          gh release delete latest --yes --cleanup-tag -R "$GITHUB_REPOSITORY" || true
+          gh release create latest dist/ORGANUM-AU.zip dist/ORGANUM-VST3.zip dist/ORGANUM-VST3-Windows.zip -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Organum, build ${{ github.run_number }}" --notes "Built from ${GITHUB_SHA::7}. Mac: curl -fsSL https://raw.githubusercontent.com/enemy-alias/hyalophone/main/install.sh | bash"
